@@ -17253,6 +17253,39 @@ async function _muSheetImages(D) {
         x.fillStyle = '#64748b'; x.font = '600 15px Arial'; x.textAlign = 'center'; x.fillText(`${cd.sh.n} tiros · ${cd.sh.pc}`, mxp + mw / 2, my + mh + 4); } });
       y += rh + gap; });
     out.rivals = c; }
+  // 2b) rivales para el panel de un tríptico A4 (99 × 210 mm): una columna, una fila por jugador, letra grande; los que no juegan en una línea al final
+  { const W2 = 1240, H2 = 2630, HEAD = 118, FOOT = 76, m = 16, all = D.rivs.map(v => ({ v, r: v.r, g: v.r.games || 0 }));
+    const out_ = all.filter(o => /^\s*no\s+jug/i.test(o.v.adv || '')), act = all.filter(o => !out_.includes(o));
+    const c = document.createElement('canvas'); c.width = W2; c.height = H2; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W2, H2);
+    // cabecera compacta
+    x.fillStyle = '#0f172a'; x.fillRect(0, 0, W2, HEAD); x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillStyle = '#fbbf24'; x.font = '900 30px Arial'; x.fillText('LOS RIVALES', 28, 38);
+    x.fillStyle = '#fff'; let rf = 46; x.font = `900 ${rf}px Arial`; while (rf > 28 && x.measureText(D.rival).width > W2 - 56) { rf -= 2; x.font = `900 ${rf}px Arial`; } x.fillText(D.rival, 28, 84);
+    const when = [D.nm.date ? String(D.nm.date).split('-').reverse().join('/') : '', D.nm.time || ''].filter(Boolean).join(' · '); x.textAlign = 'right'; x.fillStyle = '#cbd5e1'; x.font = '700 28px Arial'; x.fillText(when, W2 - 28, 38);
+    const n = Math.max(1, act.length), RH = Math.floor((H2 - HEAD - 12 - (out_.length ? FOOT : 0)) / n), R = Math.min(62, Math.floor(RH * 0.36)), mapH = RH - 18, mapW = Math.round(mapH * 0.98);
+    let y = HEAD + 6;
+    for (let i = 0; i < act.length; i++) { const o = act[i], r = o.r, v = o.v; if (i % 2) { x.fillStyle = '#f1f5f9'; x.fillRect(0, y, W2, RH); }
+      x.fillStyle = '#cbd5e1'; x.fillRect(0, y + RH - 2, W2, 2);
+      const cx = m + R + 4, cy = y + RH / 2 - 4; _cvFace(x, await img(r.name), cx, cy, R, r.dorsal, '#dc2626', _ini(r.name));
+      const tx = cx + R + 26, sh = _muShotImg(r.name), mp = sh.src ? await _ldImg(sh.src) : null, txW = W2 - tx - (mp ? mapW + 28 : 20);
+      // nombre + pts por partido
+      x.textAlign = 'left'; x.textBaseline = 'top'; let nf = 46; const nm = _shortName(r.name).toUpperCase(); x.font = `900 ${nf}px Arial`; while (nf > 30 && x.measureText(nm).width > txW - 170) { nf -= 2; x.font = `900 ${nf}px Arial`; }
+      let ty = y + 8; x.fillStyle = '#0f172a'; x.fillText(nm, tx, ty); const nmw = x.measureText(nm).width;
+      if (o.g) { x.font = '800 30px Arial'; x.fillStyle = '#64748b'; x.fillText((r.pts / o.g).toFixed(1).replace('.', ',') + ' pts', tx + nmw + 16, ty + nf - 32); }
+      ty += nf + 4;
+      // consejo (lo importante), hasta 2 líneas
+      const room = RH - (ty - y) - 52; let af = 40; x.font = `900 ${af}px Arial`; let al = _cvWrap(x, v.adv || '', txW); while (af > 28 && al.length * (af + 3) > room) { af -= 2; x.font = `900 ${af}px Arial`; al = _cvWrap(x, v.adv || '', txW); }
+      al = al.slice(0, Math.max(1, Math.floor(room / (af + 3)))); x.fillStyle = '#b91c1c'; al.forEach(l => { x.fillText(l, tx, ty); ty += af + 3; });
+      // nota (azul) si cabe una línea entre el consejo y los porcentajes
+      if (v.note) { x.font = '700 28px Arial'; const nl = _cvWrap(x, v.note, txW); if (nl.length && ty + 32 <= y + RH - 52) { x.fillStyle = '#1e3a8a'; x.fillText(nl[0] + (nl.length > 1 ? '…' : ''), tx, ty + 2); } }
+      // porcentajes en una línea
+      if (o.g) { const by = y + RH - 50, it = [['T2', r.t2m, r.t2a], ['T3', r.t3m, r.t3a], ['TL', r.tlm, r.tla]]; let sx = tx;
+        it.forEach(([l, a, b]) => { x.font = '800 28px Arial'; x.fillStyle = '#64748b'; x.fillText(l, sx, by + 7); sx += x.measureText(l).width + 8;
+          x.font = '900 38px Arial'; x.fillStyle = '#1d4ed8'; const t = b ? Math.round(100 * a / b) + '%' : '—'; x.fillText(t, sx, by); sx += x.measureText(t).width + 40; }); }
+      if (mp) { const mw = mapW, mh = Math.min(mapH, mw * mp.naturalHeight / mp.naturalWidth), mxp = W2 - m - mw, myp = y + (RH - mh) / 2; x.drawImage(mp, mxp, myp, mw, mh); }
+      y += RH; }
+    if (out_.length) { x.fillStyle = '#fef2f2'; x.fillRect(0, H2 - FOOT, W2, FOOT); x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = '#991b1b'; let ff = 30;
+      const t = 'NO JUEGAN: ' + out_.map(o => '#' + (o.r.dorsal || '?') + ' ' + _muSur(o.r.name)).join(' · '); x.font = `800 ${ff}px Arial`; while (ff > 20 && x.measureText(t).width > W2 - 56) { ff -= 2; x.font = `800 ${ff}px Arial`; } x.fillText(t, 28, H2 - FOOT / 2); }
+    out.rivalsTrip = c; }
   // 3) playbook: cada jugada con su título, sus fotos (una a lo ancho; varias, de dos en dos) y el texto
   if ((D.plays || []).length) { const pw = W - 64, mx = document.createElement('canvas').getContext('2d'), P = [];
     for (const p of D.plays) { mx.font = '600 26px Arial'; const tl = _cvWrap(mx, p.x || '', pw).length ? String(p.x || '').split('\n').flatMap(par => _cvWrap(mx, par, pw)) : [];
@@ -17272,6 +17305,7 @@ async function _muSheetImages(D) {
     out.plays = c; }
   return out;
 }
+window.__muTripDbg = async () => { const D = _muSheetData(); const I = await _muSheetImages(D); return I.rivalsTrip ? I.rivalsTrip.toDataURL('image/png') : null; };
 window.muSheetImages = async function () {
   const D = _muSheetData(); if (!D) return; document.querySelectorAll('.msi-ov').forEach(o => o.remove());
   const ov = document.createElement('div'); ov.className = 'vm-ov msi-ov';
@@ -17280,12 +17314,12 @@ window.muSheetImages = async function () {
     <div class="msi-a"><button type="button" class="sec" data-a="print">🖨️ Imprimir</button><span style="flex:1"></span><button type="button" class="sec" data-a="dl">⬇️ Descargar</button><button type="button" data-a="cp">📋 Copiar imagen</button></div></div>`;
   document.body.appendChild(ov); const close = () => ov.remove(); ov.onclick = e => { if (e.target === ov || e.target.closest('.vm-x')) close(); };
   let I; try { I = await _muSheetImages(D); } catch (e) { console.error(e); ov.querySelector('.msi-w').textContent = '⚠️ No se han podido crear las imágenes'; return; }
-  const T = [['pairs', '⚔️ Emparejamientos'], ['rivals', '🔎 Rivales'], ['plays', '📘 Playbook']].filter(([k]) => I[k]); let cur = T[0][0];
+  const T = [['pairs', '⚔️ Emparejamientos'], ['rivals', '🔎 Rivales'], ['rivalsTrip', '📄 Rivales (tríptico)'], ['plays', '📘 Playbook']].filter(([k]) => I[k]); let cur = T[0][0];
   const draw = () => { ov.querySelector('.msi-tabs').innerHTML = T.map(([k, l]) => `<button type="button" data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('');
     ov.querySelector('.msi-img').innerHTML = `<img src="${I[cur].toDataURL('image/png')}" alt="">`; };
   draw();
   ov.querySelector('.msi-tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { cur = b.dataset.t; draw(); } };
-  ov.querySelector('.msi-a').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const cv = I[cur], name = `${cur === 'pairs' ? 'emparejamientos' : cur === 'rivals' ? 'rivales' : 'playbook'}_${String(D.rival).replace(/[^\w]+/g, '_')}.png`;
+  ov.querySelector('.msi-a').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const cv = I[cur], name = `${cur === 'pairs' ? 'emparejamientos' : cur === 'rivals' ? 'rivales' : cur === 'rivalsTrip' ? 'rivales_triptico' : 'playbook'}_${String(D.rival).replace(/[^\w]+/g, '_')}.png`;
     if (b.dataset.a === 'print') { window.__muPrint && window.__muPrint(); return; }
     cv.toBlob(bl => { if (b.dataset.a === 'dl') { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = name; document.body.appendChild(a); a.click(); a.remove(); return; }
       try { navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]).then(() => { b.textContent = '✔ Copiada: pégala en WhatsApp'; setTimeout(() => b.textContent = '📋 Copiar imagen', 2200); }, () => toast('No se ha podido copiar: usa «Descargar»', 'err')); }

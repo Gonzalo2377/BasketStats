@@ -10261,12 +10261,17 @@ function _parcTimeline(m) {
       away: new Set(st.away || (firstOc ? firstOc.oc.away : []))
     };
     states[0].oc = { home: [...on.home], away: [...on.away] };
-    let last = { h: 0, a: 0 };
+    let last = { h: 0, a: 0 }, grp = null, prevKey = null;
+    const isSubTxt = s => /entra al camp|surt del camp/.test(s);
     moves.forEach((mv, i) => {
       const txt = String(mv.move || '').toLowerCase();
       const t = _parcSecElapsed(mv.period, mv.min, mv.sec);
       const side = sideOf(mv);
       const who = String(mv.actorName || '').trim();
+      // bloque de cambios del mismo segundo: quién había en pista justo antes
+      const k = isSubTxt(txt) ? `${mv.period}|${mv.min}|${mv.sec}` : null;
+      if (k && k !== prevKey) grp = { seq: i, oc: { home: [...on.home], away: [...on.away] } };
+      prevKey = k;
       if (side && who && /entra al camp/.test(txt)) { on[side].add(who); subs.push({ t, seq: i, side, type: 'in', player: who }); }
       else if (side && who && /surt del camp/.test(txt)) { on[side].delete(who); subs.push({ t, seq: i, side, type: 'out', player: who }); }
       let sc = null;
@@ -10274,7 +10279,10 @@ function _parcTimeline(m) {
       else if (mv.score) sc = { h: Number(mv.score.local ?? mv.score.h ?? 0), a: Number(mv.score.visitor ?? mv.score.a ?? 0) };
       // solo jugadas de un equipo: la FCBQ mete apuntes del acta sin equipo (p. ej. «DESQ1») con el marcador FINAL fechado en el 1r cuarto
       if (side && sc && (sc.h + sc.a) > (last.h + last.a)) {
-        states.push({ t, h: sc.h, a: sc.a, seq: i, oc: { home: [...on.home], away: [...on.away] } });
+        // la FCBQ a veces apunta el marcador nuevo en la línea de un cambio (la canasta va antes en la pista pero después en la lista):
+        // esa canasta es de los que estaban en pista ANTES de ese bloque de cambios (si no, salía con 4 en pista)
+        if (k && grp) states.push({ t, h: sc.h, a: sc.a, seq: grp.seq - 0.5, oc: { home: grp.oc.home.slice(), away: grp.oc.away.slice() } });
+        else states.push({ t, h: sc.h, a: sc.a, seq: i, oc: { home: [...on.home], away: [...on.away] } });
         last = sc;
       }
     });
@@ -11077,6 +11085,43 @@ function _playerStints(m,player,side){
 // Selección de jugador en la pestaña +/- (viene del desplegable con buscador)
 function stPmPick(v){window._stPmSel=v||'';renderStats();}
 
+// FCBQ: a veces el acta de estadísticas se deja a alguien que sí sale en el jugada a jugada (entra, sale, anota…).
+// Lo añadimos a la lista del partido con sus puntos y faltas del jugada a jugada y su +/- por tramos; si no, el +/- del equipo no suma 5 × la diferencia.
+function _fcbqRosterFix(m) {
+  if (!m || m._rosterFix || !(Array.isArray(m.fcbqMoves) && m.fcbqMoves.length > 20)) return;
+  try { Object.defineProperty(m, '_rosterFix', { value: 1, enumerable: false, writable: true, configurable: true }); } catch (e) { m._rosterFix = 1; }
+  const added = [];
+  [['home', m.localId, 'homePlayers'], ['away', m.visitId, 'awayPlayers']].forEach(([side, tid, k]) => {
+    if (tid == null || !Array.isArray(m[k]) || !m[k].length) return;
+    const have = new Set(m[k].map(p => p.name)), extra = {};
+    m.fcbqMoves.forEach(x => {
+      if (String(x.idTeam ?? '') !== String(tid)) return;
+      const w = String(x.actorName || '').trim(); if (!w || have.has(w)) return;
+      const o = extra[w] || (extra[w] = { name: w, dorsal: String(x.actorShirtNumber ?? ''), pts: 0, t2Made: 0, t2Att: 0, t3Made: 0, t3Att: 0, tlMade: 0, tlAtt: 0, fc: 0, pm: 0, starter: false, _fromMoves: true });
+      const t = String(x.move || '').toLowerCase(), c = /cistella de (\d)/.exec(t), f = /intent fallat de (\d)/.exec(t);
+      if (c) { const v = +c[1]; o.pts += v; o[v === 1 ? 'tlMade' : v === 2 ? 't2Made' : 't3Made']++; o[v === 1 ? 'tlAtt' : v === 2 ? 't2Att' : 't3Att']++; }
+      else if (f) { const v = +f[1]; o[v === 1 ? 'tlAtt' : v === 2 ? 't2Att' : 't3Att']++; }
+      else if (/^personal|falta/.test(t)) o.fc++;
+    });
+    Object.values(extra).forEach(o => { ['t2', 't3', 'tl'].forEach(s => { o[s] = o[s + 'Made'] + '/' + o[s + 'Att']; o[s + 'Pct'] = o[s + 'Att'] ? o[s + 'Made'] / o[s + 'Att'] : null; }); m[k].push(o); added.push([side, o]); });
+  });
+  added.forEach(([side, o]) => {
+    try {
+      const P = _preciseStints(m, side), segs = (P && P[o.name]) || [];
+      o.pm = segs.reduce((a, s) => a + s.pm, 0);
+      o.min = Math.round(segs.reduce((a, s) => a + (s.b - s.a), 0) * 100) / 100;
+    } catch (e) { }
+  });
+}
+// El +/- que trae el acta de la FCBQ (el de la ficha del partido) cuando es coherente: suma 5 × la diferencia del partido
+function _officialPmOk(m, side) {
+  if (!m || m.type !== 'imported' || !(Array.isArray(m.fcbqMoves) && m.fcbqMoves.length > 20)) return false;
+  const pl = (side === 'home' ? m.homePlayers : m.awayPlayers) || [];
+  if (!pl.some(p => +p.pm)) return false;
+  const d = (Number(m.scoreHome) || 0) - (Number(m.scoreAway) || 0);
+  return pl.reduce((a, p) => a + (+p.pm || 0), 0) === 5 * (side === 'home' ? d : -d);
+}
+
 // Tramos en pista exactos (jugada a jugada de la FCBQ): minutos y +/- por tramo
 function _preciseStints(m, side) {
   if (!(Array.isArray(m.fcbqMoves) && m.fcbqMoves.length > 20)) return null;
@@ -11097,7 +11142,9 @@ function _preciseStints(m, side) {
   for (let k = 1; k < tl.states.length; k++) {
     const prev = tl.states[k - 1], cur = tl.states[k];
     const d = side === 'home' ? (cur.h - prev.h) - (cur.a - prev.a) : (cur.a - prev.a) - (cur.h - prev.h);
-    Object.values(P).forEach(list => list.forEach(sg => { if (sg.seqA < cur.seq && cur.seq < sg.seqB) sg.pm += d; }));
+    // la línea de tiempo apunta el marcador DESPUÉS de los cambios de esa misma jugada (a veces la FCBQ pone el marcador nuevo en el apunte de un cambio):
+    // cuenta para quien acaba de entrar en esa jugada (seqA <=) y no para quien acaba de salir (< seqB), igual que el quinteto guardado en la canasta
+    Object.values(P).forEach(list => list.forEach(sg => { if (sg.seqA <= cur.seq && cur.seq < sg.seqB) sg.pm += d; }));
   }
   return P;
 }
@@ -11226,6 +11273,7 @@ function _renderStPlusMinus(scoped,m){
               <tbody>`;
 
           const precise = _preciseStints(m, side);
+          const official = precise && _officialPmOk(m, side);   // el total, el del acta (= ficha del partido)
           const sortedPl = [...(pl||[])].sort((a,b)=>_minNum(b.min)-_minNum(a.min));
 
           sortedPl.forEach(p => {
@@ -11233,7 +11281,7 @@ function _renderStPlusMinus(scoped,m){
               if (precise) {
                   segs = (precise[p.name] || []).map(sg => ({ ...sg, min: sg.b - sg.a }));
                   if (!segs.length) return;
-                  totalPM = segs.reduce((a2, sg) => a2 + sg.pm, 0);
+                  totalPM = official && typeof p.pm === 'number' ? p.pm : segs.reduce((a2, sg) => a2 + sg.pm, 0);
                   totalOn = segs.reduce((a2, sg) => a2 + sg.min, 0);
               } else {
               const {stints}=_playerStints(m, p.name, side);
@@ -11275,6 +11323,7 @@ function _renderStPlusMinus(scoped,m){
           });
 
           html += `</tbody></table></div>`;
+          if (official) html += `<div style="font-size:10px;color:var(--t3);margin-top:6px;line-height:1.5">± TOTAL = el +/- del acta de la FCBQ (el mismo de la ficha del partido; entre todos suman 5 × la diferencia). Los números de cada tramo salen del jugada a jugada: cuando hay cambios entre tiros libres en el mismo segundo pueden variar ±1 o 2.</div>`;
           return html;
       };
 
@@ -11751,6 +11800,7 @@ function renderDash(){
 // ═══════════════════════════════════════════
 function rAll(){
   try { _fcbqFixRawCodes(S.matches); } catch (e) { console.warn('[FCBQ] códigos en crudo:', e); }
+  try { (S.matches || []).forEach(_fcbqRosterFix); } catch (e) { console.warn('[FCBQ] jugadores fuera del acta:', e); }
   const el=document.getElementById('topst');if(el)el.textContent=S.matches.length?S.matches.length+' partits':'';
   popShotSel();
   const active=id=>document.getElementById(id)?.classList.contains('active');
@@ -12589,6 +12639,21 @@ function _scoutFindStarters(m, side) {
 
   const explicit = players.filter(p => p.starter === true);
   if (explicit.length === 5) return new Set(explicit.map(p => p.name));
+
+  // FCBQ: muchas actas marcan solo 3 o 4 titulares. El que falta es quien sale del campo (o hace algo) antes de haber entrado nunca.
+  const fm = Array.isArray(m.fcbqMoves) ? m.fcbqMoves : [], tid = side === 'home' ? m.localId : m.visitId;
+  if (fm.length > 20 && tid != null) {
+    const seen = new Set(explicit.map(p => p.name)), st = new Set(seen), maybe = [];
+    for (const x of fm) {
+      if (String(x.idTeam ?? '') !== String(tid)) continue;
+      const w = String(x.actorName || '').trim(); if (!w || seen.has(w)) continue; seen.add(w);
+      const t = String(x.move || '').toLowerCase();
+      if (/surt del camp/.test(t)) st.add(w);             // sale sin haber entrado: seguro que era titular
+      else if (!/entra al camp/.test(t)) maybe.push(w);  // hace algo sin haber entrado (o la FCBQ se dejó apuntar su entrada)
+    }
+    for (const w of maybe) { if (st.size >= 5) break; st.add(w); }
+    if (st.size === 5) return st;
+  }
 
   const snapshots = (m.events || [])
     .filter(e => e.oc && Array.isArray(e.oc[side]) && e.oc[side].length === 5)
@@ -15333,8 +15398,8 @@ function renderClub(){
   // 📈 +/- por partido: cuánto gana (o pierde) el equipo de media con cada jugador en pista
   const ie = document.getElementById('cl-impact');
   if (ie) {
-      const _eng = {}, _engIds = new Set(); try { _clEngines(ours).forEach(E => { _engIds.add(String(E.id)); E.scores.forEach(sc => sc.oc.forEach(n => { _eng[n] = (_eng[n] || 0) + sc.d; })); }); } catch (e) { }
-      // +/-: el del motor (quinteto apuntado en cada canasta) en los partidos que lo tienen; si no, el que guarda el partido
+      const _eng = {}, _engIds = new Set(); try { _clEngines(ours).forEach(E => { const _o = ours.find(x => String(x.m.id) === String(E.id)); if (_o && _officialPmOk(_o.m, _o.side)) return; _engIds.add(String(E.id)); E.scores.forEach(sc => sc.oc.forEach(n => { _eng[n] = (_eng[n] || 0) + sc.d; })); }); } catch (e) { }
+      // +/-: el del acta de la FCBQ si es coherente (el de la ficha); si no, el del motor (quinteto apuntado en cada canasta); si no, el que guarda el partido
       const _pmOf = p => { let v = _eng[p.name] || 0; ours.forEach(o => { if (_engIds.has(String(o.m.id))) return; const q = (o.players || []).find(x => x.name === p.name); if (q) v += +q.pm || 0; }); return v; };
       const pl = _clPlayers.filter(p => p.g > 0).map(p => ({ p, v: _pmOf(p) / p.g, mpg: p._secs / 60 / p.g }));
       if (!pl.length || !pl.some(x => x.v)) ie.innerHTML = '<div class="empty">Faltan datos de +/- (se calculan con el jugada a jugada o el directo)</div>';
@@ -21747,6 +21812,7 @@ function _fcbqBuildMatch(pbpInput, statsInput, opts = {}) {
     });
   } catch (e) { console.warn('[FCBQ] minutos por cambios:', e); }
   _fcbqApplyMinutes(match, normalizedStats);
+  try { _fcbqRosterFix(match); } catch (e) { console.warn('[FCBQ] jugadores fuera del acta:', e); }
   return { match, unknown };
 }
 

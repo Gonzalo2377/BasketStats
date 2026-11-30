@@ -32694,7 +32694,8 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   const BUMP = {}; let bumpN = 0;
   const BUMP_COL = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#65a30d', '#7c3aed', '#ca8a04', '#0d9488', '#e11d48', '#4f46e5', '#57534e'];
   const rankOf = rs => rs.slice().sort((x, y) => (y.v - x.v) || (x.d - y.d) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf) || x.name.localeCompare(y.name));
-  function bumpData(matches, names) {
+  // jornadas del calendario de la quiniela (solo nuestro grupo): { byJ, last } o null
+  function bumpCal(matches, names) {
     const CAL = window.__baQuiniCal; if (!CAL || !window.__baTeamCode) return null;
     const codes = names.map(n => code(n));
     if (codes.some(c => !c) || new Set(codes).size !== names.length) return null;   // no es el grupo del calendario
@@ -32704,7 +32705,24 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     if (!hit || hit < matches.length * 0.8) return null;
     let last = 0;
     for (let j = 1; j <= CAL.length; j++) { if (byJ[j]) last = j; else if (!byJ[j + 1]) break; }
-    if (!last) return null;
+    return last ? { byJ, last, cal: true } : null;
+  }
+  // el resto de grupos (sin calendario): una jornada por semana (lunes a domingo) con partidos; una semana con muy pocos
+  // partidos (un aplazado entre semana) se suma a la jornada anterior
+  function bumpWeeks(matches, names) {
+    const wk = m => { const t = dmy(m.date); if (!t) return null; const d = new Date(t); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+    const W = {}; matches.forEach(m => { const k = wk(m); if (k != null) (W[k] = W[k] || []).push(m); });
+    const keys = Object.keys(W).map(Number).sort((a, b) => a - b); if (!keys.length) return null;
+    const full = Math.max(1, Math.floor(names.length / 2)), byJ = {}, lab = {}; let j = 0;
+    keys.forEach(k => {
+      if (j && W[k].length < full * 0.5) { byJ[j].push(...W[k]); return; }
+      j++; byJ[j] = W[k].slice(); const d = new Date(k + 5 * 864e5); lab[j] = `${d.getDate()}/${d.getMonth() + 1}`;   // el sábado de esa semana
+    });
+    return j ? { byJ, last: j, lab, cal: false } : null;
+  }
+  function bumpData(matches, names) {
+    const B = bumpCal(matches, names) || bumpWeeks(matches, names); if (!B) return null;
+    const { byJ, last } = B;
     const S = Object.fromEntries(names.map(n => [n, { name: n, v: 0, d: 0, pf: 0, pc: 0 }]));
     const cols = [];
     for (let j = 1; j <= last; j++) {
@@ -32715,25 +32733,25 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
         res[m.awayTeam] = { r: sa > sh ? 'W' : sh > sa ? 'L' : 'E', t: `${sa}-${sh} en ${m.homeTeam}` }; });
       const r = rankOf(Object.values(S)), pos = {};
       r.forEach((t, i) => { pos[t.name] = { p: i + 1, v: t.v, d: t.d, df: t.pf - t.pc, res: res[t.name] || null }; });
-      cols.push({ j, n: (byJ[j] || []).length, pos });
+      cols.push({ j, n: (byJ[j] || []).length, pos, lab: B.lab ? B.lab[j] : '' });
     }
-    return { cols, names };
+    return { cols, names, cal: B.cal };
   }
   // un fotograma: t = 0 … nº de jornadas − 1 (con decimales mientras avanza de una jornada a la siguiente)
   function bumpFrame(D, t, hl) {
     const N = D.names.length, C = D.cols.length, rowH = 34, top = 38, colW = C > 14 ? 64 : 84, L = 160, R = 200;
     const W = L + Math.max(C - 1, 1) * colW + R, H = top + N * rowH + 10;
     const X = i => L + i * colW, Y = p => top + (p - 0.5) * rowH;
-    const order = D.names.slice().sort((a, b) => code(a).localeCompare(code(b)));
+    const order = D.names.slice().sort((a, b) => (code(a) || a).localeCompare(code(b) || b));
     const col = n => ours(n) ? '#f59e0b' : BUMP_COL[order.indexOf(n) % BUMP_COL.length];
-    const short = n => (window.__baTeamShort && window.__baTeamShort(code(n))) || n;
+    const short = n => (code(n) && window.__baTeamShort && window.__baTeamShort(code(n))) || n;
     const img = (n, x, y) => { const s = (window.__baCrests || {})[code(n)]; return s ? `<image href="${s}" x="${x}" y="${y - 10}" width="20" height="20"/>` : ''; };
     const k = Math.min(C - 1, Math.floor(t + 1e-6)), u = t - k;   // jornada alcanzada y avance hacia la siguiente
     const lerp = (a, b, f) => a + (b - a) * f;
     const grid = D.cols.map((c, i) => { const on = i <= k + (u > 0 ? 1 : 0);
       return `<line x1="${X(i)}" x2="${X(i)}" y1="${top - 6}" y2="${H - 8}" stroke="${c.n ? '#e9edf2' : '#f3f4f6'}" ${c.n ? '' : 'stroke-dasharray="3 4"'}/>
       <text x="${X(i)}" y="17" text-anchor="middle" font-size="12" font-weight="900" fill="${!c.n ? '#cbd5e1' : on ? '#0f172a' : '#cbd5e1'}">J${c.j}</text>
-      ${c.n ? '' : `<text x="${X(i)}" y="30" text-anchor="middle" font-size="9" fill="#94a3b8">sin jugar</text>`}`; }).join('');
+      ${c.n ? (c.lab ? `<text x="${X(i)}" y="30" text-anchor="middle" font-size="9" fill="#94a3b8">${c.lab}</text>` : '') : `<text x="${X(i)}" y="30" text-anchor="middle" font-size="9" fill="#94a3b8">sin jugar</text>`}`; }).join('');
     const rows = Array.from({ length: N }, (_, i) => i % 2 ? '' : `<rect x="0" y="${top + i * rowH}" width="${W}" height="${rowH}" fill="#f8fafc"/>`).join('');
     const heads = [];
     const lines = order.map(n => {
@@ -32775,7 +32793,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
       <div class="bb-sc"></div>
       <div class="bb-ctl"><button type="button" class="bb-play" title="Reproducir / pausar">⏸</button><button type="button" class="bb-re" title="Desde el principio">↺</button>
         <input type="range" class="bb-rg" min="0" max="${Math.max(C - 1, 0)}" step="0.01" value="0"><span class="bb-j">J${D.cols[0].j}</span></div>
-      <p class="bb-ft">Posición al acabar cada jornada del calendario (${pl} jugada${pl !== 1 ? 's' : ''}${C > pl ? '; en gris, aún sin resultados' : ''}). <b>W</b> ganó · <b>L</b> perdió · punto blanco = no jugó esa jornada. Al lado del nombre, su balance. Pasa el ratón o toca una línea para resaltarla.</p></div>`;
+      <p class="bb-ft">${D.cal ? 'Posición al acabar cada jornada del calendario' : 'Posición al acabar cada fin de semana con partidos (este grupo no tiene el calendario cargado: un aplazado cuenta el fin de semana que se juega)'} (${pl} jugada${pl !== 1 ? 's' : ''}${C > pl ? '; en gris, aún sin resultados' : ''}). <b>W</b> ganó · <b>L</b> perdió · punto blanco = no jugó esa jornada. Al lado del nombre, su balance. Pasa el ratón o toca una línea para resaltarla.</p></div>`;
     document.body.appendChild(ov);
     const sc = ov.querySelector('.bb-sc'), rg = ov.querySelector('.bb-rg'), pb = ov.querySelector('.bb-play'), jl = ov.querySelector('.bb-j');
     let t = 0, playing = C > 1, hl = '', pin = '', raf = 0, last = 0, hold = 0;

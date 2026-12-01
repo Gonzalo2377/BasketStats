@@ -31780,10 +31780,22 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
 
   // ── jornada a mostrar ──
   let curJ = null;
+  // días que ocupa una jornada (sin contar un aplazado que se juega semanas después): del primer día a las 0 h al último a las 24 h
+  function jSpan(J) {
+    const ts = J.map(c => c.at).sort((a, b) => a - b), med = ts[Math.floor(ts.length / 2)], core = ts.filter(t => Math.abs(t - med) <= 3 * 864e5);
+    const a = new Date(Math.min(...core)), b = new Date(Math.max(...core)); a.setHours(0, 0, 0, 0); b.setHours(23, 59, 59, 999); return [a.getTime(), b.getTime()];
+  }
+  // al abrir: la jornada que se juega hoy o, si no, la más cercana en el tiempo (empate → la que viene). Un partido aplazado no la deja anclada atrás
   function defaultJ() {
-    const open = CAL.filter(J => J[0].j >= FIRST_J && J.some(c => !locked(c))).sort((a, b) => Math.min(...a.map(c => c.at)) - Math.min(...b.map(c => c.at)));
-    if (open.length) { const live = open.find(J => J.some(c => locked(c))); return (live || open[0])[0].j; }
-    return CAL.length;
+    const now = Date.now(); let best = null, bd = Infinity;
+    CAL.forEach(J => { if (!J.length || J[0].j < FIRST_J) return; const [a, b] = jSpan(J), d = now < a ? a - now : now > b ? now - b : 0;
+      if (d < bd || (d === bd && best && a > jSpan(best)[0])) { bd = d; best = J; } });
+    return best ? best[0].j : CAL.length;
+  }
+  // la que toca rellenar (aviso del Inicio): la de hoy o la próxima
+  function nextJ() {
+    const now = Date.now(), J = CAL.filter(J => J.length && J[0].j >= FIRST_J && jSpan(J)[1] >= now).sort((x, y) => jSpan(x)[0] - jSpan(y)[0])[0];
+    return J ? J[0].j : defaultJ();
   }
   const fmtDay = t => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'numeric' }).replace('.', '');
   const fmtHour = t => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
@@ -32078,7 +32090,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   window.baQuiniHome = el => {
     if (!isStaff() || !el) return;
     autoResults(true);
-    const j = defaultJ(), J = CAL[j - 1]; if (!J || j < FIRST_J) return;
+    const j = nextJ(), J = CAL[j - 1]; if (!J || j < FIRST_J) return;
     const open = J.filter(c => !locked(c)); if (!open.length) return;
     const U = me(), miss = U ? open.filter(c => !(U.picks && U.picks[c.key] && U.picks[c.key].w)).length : open.length;
     const first = Math.min(...open.map(c => c.at)), tb = table().slice(0, 5);
@@ -32153,7 +32165,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   window.__baQuiniDbg = { autoResults, resultOf, D: () => D, logVisit };
   window.__baQuiniMe = me;                 // vídeo de scouting: quién lo está viendo
   window.__baQuiniUsers = () => D.users;
-  window.baQuiniRender = async () => { render(); setTimeout(() => window.__baQuiniLiveTick && window.__baQuiniLiveTick(), 0); if (await pull()) render(); };
+  window.baQuiniRender = async () => { curJ = null; render(); setTimeout(() => window.__baQuiniLiveTick && window.__baQuiniLiveTick(), 0); if (await pull()) render(); };
   window.baQuiniOpen = () => { if (window.baShowPage) window.baShowPage('t-quini'); };
   setInterval(() => { const t = $('#t-quini'); if (t && t.classList.contains('active') && !document.hidden && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#q-main input')))
     pull().then(ok => { if (ok) render(); }); }, 30000);

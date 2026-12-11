@@ -5808,6 +5808,7 @@ html.ac-ffs-on,html.ac-ffs-on body{overflow:hidden}
         <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:4px"><select id="v-away-sel" onchange="vTeamSel('away')" style="padding:7px 10px;border:1.5px solid var(--b2);border-radius:7px;font-size:12px"><option value="">— Equipo VISITANTE —</option></select>
         <input type="text" id="v-away" list="v-teams-list" placeholder="Escribe el equipo VISITANTE" style="display:none;padding:7px 10px;border:1.5px solid var(--b2);border-radius:7px;font-size:12px"></div>
         <datalist id="v-teams-list"></datalist>
+        <input type="text" id="v-yt" placeholder="📺 Enlace de YouTube (Oculto) · opcional, se puede poner después" style="flex:1 1 100%;order:3;padding:7px 10px;border:1.5px solid var(--b2);border-radius:7px;font-size:12px">
         <button onclick="vSetTeams()" class="btn bp" style="font-size:12px">✓ Confirmar</button>
       </div>
     </div>
@@ -5876,7 +5877,7 @@ html.ac-ffs-on,html.ac-ffs-on body{overflow:hidden}
     <div id="v-empty" style="text-align:center;padding:22px;color:var(--t3)">
       <div style="font-size:26px;margin-bottom:6px">🎬</div>
       <div style="font-size:12px;font-weight:600">Carga el vídeo del partido para crear clips</div>
-      <div style="font-size:11px;margin-top:4px">Los clips guardados se ven abajo sin necesidad de vídeo, desde cualquier dispositivo y de forma permanente</div>
+      <div style="font-size:11px;margin-top:4px">Sube el partido a YouTube como «Oculto», pega el enlace y los clips se ven desde cualquier dispositivo</div>
     </div>
   </div>
 
@@ -14033,6 +14034,7 @@ async function _cutClipExact(file, inT, outT, onProgress, vid) {
   muxer.finalize(); if (onProgress) onProgress(100);
   return new Blob([muxer.target.buffer], { type: 'video/mp4' });
 }
+window.__baYt = { id: u => _acYt(u), api: () => _acYtApi() };
 window.__baCutClip = _cutClipExact;   // (para las pruebas)
 function _recordSegment(vid, inT, outT, onProgress) {
   return new Promise((resolve, reject) => {
@@ -17543,7 +17545,7 @@ function _muTagged(name, rival) {
   const nn = _acNN(name), rk = _teamKey(rival || ''), out = [];
   _vAllLibs().forEach(mk => { const inM = !rk || _teamKey(mk.homeTeam) === rk || _teamKey(mk.awayTeam) === rk;
     Object.entries((mk.videoClips || {}).teams || {}).forEach(([tName, cats]) => Object.entries(cats || {}).forEach(([cat, fs]) => Object.entries(fs || {}).forEach(([folder, arr]) => (arr || []).forEach(cl => {
-      if (!(cl.players || []).some(n => _acNN(n) === nn)) return; if (!inM && _teamKey(tName) !== rk) return; if (!cl.videoUrl && !cl.fcbq) return;
+      if (!(cl.players || []).some(n => _acNN(n) === nn)) return; if (!inM && _teamKey(tName) !== rk) return; if (!cl.videoUrl && !cl.fcbq && !_vYt(mk, cl)) return;
       out.push({ cl, mk, tName, cat, folder }); }))));
   });
   return out.sort((a, b) => (b.mk.videoClips && b.mk.videoClips.created || 0) - (a.mk.videoClips && a.mk.videoClips.created || 0) || (+a.cl.timeSecs || 0) - (+b.cl.timeSecs || 0));
@@ -17566,6 +17568,7 @@ window.muActs = function (name) { const r = (window._muRivList || []).find(x => 
 // ⭐ los clips de un rival, seguidos (los ve también el jugador)
 window.muClips = function (name) {
   const L = _muTagged(name, window._muRival); if (!L.length) return;
+  { const Y = L.filter(x => _vYt(x.mk, x.cl)); if (Y.length) { vPlayList(Y, 0, `⭐ ${_shortName(name)} · clips`); return; } }
   document.querySelectorAll('.muc-ov').forEach(o => o.remove());
   let auto = true; try { auto = localStorage.getItem('muc_auto') !== '0'; } catch (e) { }
   const ov = document.createElement('div'); ov.className = 'vm-ov muc-ov';
@@ -17675,7 +17678,8 @@ function vSetTeams(){
     const l=document.getElementById('v-local')?.value.trim();
     const a=document.getElementById('v-away')?.value.trim();
     if(!l||!a){toast('Elige los dos equipos','err');return;}
-    _vMatchKey=`${l} vs ${a}`;
+    const _yu=(document.getElementById('v-yt')?.value||'').trim(), _yi=_acYt(_yu); if(_yu&&!_yi){toast('Ese enlace de YouTube no es válido','err');return;}
+    _vMatchKey=`${l} vs ${a}`; window._vYtPend=null; if(_yi) _vLinkNow(_yi); { const e=document.getElementById('v-yt'); if(e) e.value=''; }
     // Solo da nombre a la carpeta de clips (y al ZIP). No se crea ningún partido:
     // la carpeta se guarda al grabar el primer clip.
 
@@ -17701,7 +17705,7 @@ function vScrub(val){
 
 // ── Background job queue: hidden-player x1 recording → upload ───────────────
 const _vJobs=[];let _vBusy=false;
-function _vEnqueue(job){job.src=job.src||_vSrcUrl;job.file=job.file||_vSrcFile;job.size=job.size||window._vSrcSize;_vJobs.push(job);_vProcess();}
+function _vEnqueue(job){if(!_vR2on())return;job.src=job.src||_vSrcUrl;job.file=job.file||_vSrcFile;job.size=job.size||window._vSrcSize;_vJobs.push(job);_vProcess();}
 // Varios clips a la vez: mientras uno se sube, el siguiente ya se corta (cada clip se corta exactamente igual que antes).
 // Hasta 3 en marcha; como mucho 2 cortándose a la vez y solo 1 grabándose reproduciendo (si el vídeo no admite el corte directo).
 const _V_PAR=3;let _vActive=0;
@@ -17782,6 +17786,8 @@ async function vDownloadMatch(mkKey, only){
     let matchObj = _vLib(mkKey);
     const mk = matchObj?.videoClips; if(!mk) return;
     if(window._vZipBusy){toast('Ya hay una descarga en marcha','err');return;}
+    { const L=_vClipsOf(matchObj).filter(o=>!only||(only.tName===o.tName&&only.cat===o.cat&&only.folder===o.folder)), dead=L.find(o=>_vDead(o.cl.videoUrl));
+      if(L.some(o=>!o.cl.videoUrl&&!o.cl.fcbq)||(dead&&!(await _vCloudUp(dead.cl.videoUrl)))){ vRedo(mkKey,{only,dl:true}); return; } }
     const clips=[];
     Object.entries(mk.teams||{}).forEach(([tName,cats])=>Object.entries(cats).forEach(([cat,folders])=>
         Object.entries(folders).forEach(([folder,arr])=>(arr||[]).forEach(cl=>{
@@ -18006,7 +18012,8 @@ function renderVideoLib(){
                 <div style="display:flex;gap:8px;align-items:center">
                     <span style="font-size:10px;opacity:.7">${total} clips</span>
                     ${(()=>{const n=_vPendingClips(mk).length;return n?`<button onclick="event.stopPropagation();vRegenPending('${mk.name.replace(/'/g,"\\'")}')" title="Carga el vídeo de este partido y graba los clips que se quedaron como marca de tiempo" style="background:#f59e0b;border:none;color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer">🔄 ${n} sin vídeo</button>`:'';})()}
-                    <button onclick="event.stopPropagation();vRepairMatch('${mk.name.replace(/'/g,"\\'")}')" title="Reparar clips con parón: busca los clips antiguos que se quedan parados y los vuelve a cortar enteros del vídeo del partido" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer">🩹</button>
+                    ${(()=>{const L=mk.videoClips.yt||[],ok=L.length&&L.every(y=>y.id);return `<button onclick="event.stopPropagation();vRedo('${mk.name.replace(/'/g,"\\'")}')" title="${ok?'Este partido se ve desde YouTube. Cambiar el enlace':'Pegar el enlace de YouTube de este partido'}" style="background:${ok?'#16a34a':'#f59e0b'};border:none;color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer">📺 ${ok?'YouTube ✓':'Poner YouTube'}</button>`;})()}
+                    <button ${_vR2on()?'':'hidden '}onclick="event.stopPropagation();vRepairMatch('${mk.name.replace(/'/g,"\\'")}')" title="Reparar clips con parón: busca los clips antiguos que se quedan parados y los vuelve a cortar enteros del vídeo del partido" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer">🩹</button>
                     <button onclick="event.stopPropagation();vDownloadMatch('${mk.name.replace(/'/g,"\\'")}')" title="Descargar carpeta del partido (ZIP)" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer">💾</button>
                     <button onclick="event.stopPropagation();vDeleteMatch('${mk.name.replace(/'/g,"\\'")}')" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer">🗑</button>
                     <span id="arr-${mid}">${(_open.has(mid)||_vTeamF)?'▲':'▼'}</span>
@@ -18032,9 +18039,9 @@ function renderVideoLib(){
                                     <div class="vlib-row">
                                         ${cl.fcbq ? `<button onclick='_fcbqOpenClip(${JSON.stringify(cl.fcbq)},${+cl.timeSecs},${+cl.timeEnd})' title="Se ve sobre el vídeo de la FCBQ, siempre en la misma pestaña. La primera vez pulsa allí el marcador «✂️ Clips FCBQ»; después cada clip salta solo"
                                             style="font-size:10px;font-weight:800;font-family:monospace;padding:3px 8px;background:#f59e0b;color:#111;border:none;border-radius:6px;cursor:pointer">▶ FCBQ ${cl.dur ? cl.dur + 's' : cl.time}</button>` : ''}
-                                        <button ${cl.fcbq ? 'hidden ' : ''}onclick='jumpToClip(${cl.timeSecs},${cl.timeEnd||0},${cl.videoUrl?JSON.stringify(cl.videoUrl):"null"},${JSON.stringify((cl.label||f)+" · "+mk.homeTeam+" vs "+mk.awayTeam)},"")'
-                                            style="font-size:10px;font-weight:800;font-family:monospace;padding:3px 8px;background:${cl.videoUrl?'#16a34a':'var(--nv)'};color:#fff;border:none;border-radius:6px;cursor:pointer" title="${cl.videoUrl?'Clip guardado':'Solo marca de tiempo'}">
-                                            ${cl.videoUrl?'▶':'🕐'} ${cl.dur?cl.dur+'s':cl.time}
+                                        <button ${cl.fcbq ? 'hidden ' : ''}onclick='vPlayClip(${JSON.stringify(mk.name).replace(/'/g,"&#39;")},${JSON.stringify(String(cl.id))})'
+                                            style="font-size:10px;font-weight:800;font-family:monospace;padding:3px 8px;background:${_vYt(mk,cl)||(cl.videoUrl&&!_vDead(cl.videoUrl))?'#16a34a':'var(--nv)'};color:#fff;border:none;border-radius:6px;cursor:pointer" title="${_vYt(mk,cl)?'Ver el clip':'Ver el clip (falta el enlace de YouTube del partido)'}">
+                                            ${_vYt(mk,cl)||(cl.videoUrl&&!_vDead(cl.videoUrl))?'▶':'🕐'} ${cl.dur?cl.dur+'s':cl.time}
                                         </button>
                                         <span style="flex:1;font-size:11px;cursor:text" title="Doble clic para cambiar el nombre" ondblclick="vRenameClip('${mk.name.replace(/'/g,"\\'")}','${tName.replace(/'/g,"\\'")}','${cat}','${f.replace(/'/g,"\\'")}','${cl.id}')">${cl.label?_esc(cl.label):'<i style="color:var(--t3)">sin descripción</i>'}</span>
                                         <span style="font-size:9px;color:var(--t3);font-family:monospace">${cl.time}→${cl.timeEndFmt}</span>
@@ -18052,7 +18059,7 @@ function renderVideoLib(){
 function _vPendingClips(mk){
     const out=[];
     Object.entries(mk?.videoClips?.teams||{}).forEach(([tName,cats])=>Object.entries(cats||{}).forEach(([cat,folders])=>Object.entries(folders||{}).forEach(([folder,arr])=>(arr||[]).forEach(cl=>{
-        if(!cl.videoUrl&&!cl.fcbq&&cl.timeEnd>cl.timeSecs) out.push({tName,cat,folder,cl});   // los de la FCBQ no se graban
+        if(_vR2on()&&!cl.videoUrl&&!cl.fcbq&&!_vYt(mk,cl)&&cl.timeEnd>cl.timeSecs) out.push({tName,cat,folder,cl});   // los de la FCBQ no se graban
     }))));
     return out;
 }
@@ -18081,6 +18088,183 @@ function vRegenPending(mkKey){
         if(v.readyState>=1)go();else v.addEventListener('loadedmetadata',go,{once:true});
     };
     inp.click();
+}
+// ── 📺 Clips sobre YouTube ───────────────────────────────────────────────────
+// Los clips ya no se suben: cada uno es un tramo (equipo, ataque/defensa, carpeta, nombre, segundo de inicio y fin) del vídeo del partido, que está en
+// YouTube como «Oculto». mk.videoClips.yt = [{id, off, file, size, dur}], uno por vídeo (un partido puede estar en varios, p. ej. uno por cuarto); cl.yp = en cuál.
+// Verlos: el mismo reproductor que «Acciones en vídeo». Descargarlos: se cortan del archivo original del ordenador (el navegador lo recuerda).
+const _vR2on=()=>!!(window.__baR2&&window.__baR2.on());
+const _vDead=u=>/^https?:\/\/[^/]*cloudinary\.com\//.test(u||'');
+// ¿vuelve a funcionar Cloudinary? (se mira una vez, con el primer clip que haga falta)
+let _vCloudP=null;
+const _vCloudUp=u=>_vCloudP||(_vCloudP=fetch(u,{headers:{Range:'bytes=0-99'}}).then(r=>r.ok,()=>false));
+function _vClipsOf(mk){
+    const out=[];
+    Object.entries(mk?.videoClips?.teams||{}).forEach(([tName,cats])=>Object.entries(cats||{}).forEach(([cat,fs])=>Object.entries(fs||{}).forEach(([folder,arr])=>(arr||[]).forEach(cl=>out.push({mk,tName,cat,folder,cl})))));
+    return out;
+}
+// el tramo de YouTube de un clip (o null)
+function _vYt(mk,cl){
+    const L=mk?.videoClips?.yt; if(!Array.isArray(L)||!L.length||!cl||cl.fcbq) return null;
+    if(cl.yp==null&&L.length>1) return null;
+    const y=L[cl.yp||0], a=+cl.timeSecs, b=+cl.timeEnd; if(!y||!y.id||!(b>a)) return null;
+    return {id:y.id,off:+y.off||0,t0:Math.max(0,a+(+y.off||0)),t1:Math.max(0.5,b+(+y.off||0))};
+}
+// en qué vídeo está cada clip. Si no consta y todos los tiempos son cortos, cada vez que el tiempo vuelve atrás (en el orden en que se hicieron) es otro vídeo
+function _vParts(mk,all){
+    const P=new Map(), L=mk.videoClips.yt||[], known=all.some(o=>o.cl.yp!=null); let p=0,mx=0;
+    const S2=all.slice().sort((a,b)=>(parseFloat(a.cl.id)||0)-(parseFloat(b.cl.id)||0)), long=Math.max(0,...S2.map(o=>+o.cl.timeEnd||0))>35*60;
+    S2.forEach(o=>{ if(known){ P.set(o.cl,o.cl.yp||0); return; } const t=+o.cl.timeSecs||0; if(!long&&t<mx-240){p++;mx=t;} mx=Math.max(mx,t); P.set(o.cl,p); });
+    return {P,n:Math.max(L.length,...[...P.values()].map(x=>x+1),1),known};
+}
+// el vídeo cargado ahora en la pestaña: ¿es uno de los de este partido? (mismo archivo o misma duración)
+function _vPartOfFile(mk){
+    const f=_vSrcFile,L=mk?.videoClips?.yt||[]; if(!f) return -1; const d=vEl()?.duration||0;
+    return L.findIndex(y=>(y.size&&y.size===f.size)||(y.dur&&d&&Math.abs(y.dur-d)<1.5));
+}
+// al guardar un clip: apunta de qué vídeo sale
+function _vStampClip(mk,cl){
+    const vc=mk.videoClips, f=_vSrcFile, d=Math.round((vEl()?.duration||0)*10)/10; if(!f) return;
+    const L=vc.yt||(vc.yt=[]); let i=_vPartOfFile(mk);
+    if(i<0){ const all=_vClipsOf(mk).filter(o=>o.cl!==cl);
+        // partido con clips de antes (sin vídeo apuntado): este es su vídeo si llega hasta el último clip
+        if(!L.length||(L.length===1&&!L[0].size)){ const fits=all.every(o=>!(+o.cl.timeEnd>d+1)); if(fits) i=0; else { if(!L.length) L.push({id:'',off:0}); all.forEach(o=>{ if(o.cl.yp==null) o.cl.yp=0; }); i=L.length; } }
+        else { all.forEach(o=>{ if(o.cl.yp==null) o.cl.yp=0; }); i=L.length; }
+        L[i]=Object.assign(L[i]||{id:'',off:0},{file:f.name,size:f.size,dur:d}); }
+    const pend=window._vYtPend; if(pend&&pend.key===mk.name&&pend.file===f){ L[i].id=pend.id; window._vYtPend=null; }
+    cl.yp=i;
+}
+// enlace de YouTube puesto al cargar el vídeo
+function _vLinkNow(id){
+    const mk=_vLib(_vMatchKey); window._vYtPend={key:_vMatchKey,id,file:_vSrcFile};
+    if(!mk||!_vLibCount(mk)) return;   // aún sin clips: se guarda con el primero
+    const v=vEl(),go=()=>{ if(!window._vYtPend) return; const i=_vPartOfFile(mk); if(i>=0){ mk.videoClips.yt[i].id=id; window._vYtPend=null; svL(); if(typeof syncFirebase==='function') syncFirebase(); renderVideoLib(); } };
+    if(v.readyState>=1) go(); else v.addEventListener('loadedmetadata',go,{once:true});
+}
+// ── ver ──
+// clip → jugada para el reproductor de «Acciones en vídeo»
+const _vAcItem=o=>{ const y=_vYt(o.mk,o.cl); return {lib:o,m:o.mk,yt:y.id,t0:y.t0,t1:y.t1,off:y.off,tp:'',clk:'',d:null,name:'',pn:'',team:o.tName}; };
+const _vAcNow=(x,i,n)=>{ const o=x.lib; return `<span class="ac-n">${i+1} de ${n}</span><b>${_esc(o.cl.label||o.folder)}</b> <span class="ac-tm">${_esc(o.tName)}</span><br><span class="ac-sc">${o.cat==='ataque'?'⚔️ Ataque':'🛡️ Defensa'} · ${_esc(o.folder)} · ${_esc(o.mk.homeTeam)} vs ${_esc(o.mk.awayTeam)}</span>`; };
+const _vAcRow=(y,k,on)=>{ const o=y.lib; return `<div class="ac-it${on?' on':''}" data-k="${k}"><span class="ac-q">${Math.round(y.t1-y.t0)} s</span><span class="ac-tx">${_esc(o.cl.label||o.folder)} · <i>${_esc(o.folder)}</i></span><span class="ac-pl">▶</span></div>`; };
+// ajustar inicio/final desde el reproductor: se guarda en el clip
+function _vAcSave(x){ const c=x.lib.cl,f=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), a=Math.max(0,x.t0-x.off), b=x.t1-x.off;
+    Object.assign(c,{timeSecs:Math.round(a*100)/100,timeEnd:Math.round(b*100)/100,time:f(a),timeEndFmt:f(b),dur:Math.round(b-a)}); svL(); if(typeof syncFirebase==='function') syncFirebase(); renderVideoLib(); }
+// lista de clips: con YouTube, el reproductor de las acciones; si no, el vídeo cargado en la pestaña o el subido
+function vPlayList(list,i,title){
+    if(!list||!list.length) return; const cur=list[Math.max(0,i||0)];
+    const yt=list.filter(o=>_vYt(o.mk,o.cl)); if(yt.includes(cur)){ acPlay(yt.map(_vAcItem),yt.indexOf(cur),title); return; }
+    _vPlayFile(cur,title);
+}
+function _vPlayFile(o,title,force){
+    const ask=()=>{ if(_acStaff()) vRedo(o.mk.name,{why:'Este clip todavía no tiene vídeo: pega el enlace de YouTube del partido.'}); else toast('Este clip todavía no tiene el vídeo puesto','err'); };
+    const local=_vMatchKey===o.mk.name&&_vSrcUrl&&(o.cl.yp==null||[-1,o.cl.yp].includes(_vPartOfFile(o.mk)));
+    const s=force||(local?{src:_vSrcUrl,t0:+o.cl.timeSecs,t1:+o.cl.timeEnd}:o.cl.videoUrl&&!_vDead(o.cl.videoUrl)?{src:o.cl.videoUrl}:null);
+    if(!s){ if(o.cl.videoUrl) _vCloudUp(o.cl.videoUrl).then(ok=>ok?jumpToClip(0,0,o.cl.videoUrl,title,''):ask()); else ask(); return; }
+    jumpToClip(0,0,s.src,title,''); const pl=document.getElementById('sc-clip-player'), md=document.getElementById('sc-clip-modal'); if(md) md.style.zIndex='100002'; if(!pl||s.t1==null) return;
+    const go=()=>{ pl.currentTime=s.t0; pl.play().catch(()=>{}); }; if(pl.readyState>=1) go(); else pl.addEventListener('loadedmetadata',go,{once:true});
+    pl.ontimeupdate=()=>{ if(pl.src!==s.src){ pl.ontimeupdate=null; return; } if(pl.currentTime>=s.t1){ pl.ontimeupdate=null; pl.pause(); } };
+}
+function vPlayClip(mkKey,id){
+    const mk=_vLib(mkKey), all=_vClipsOf(mk), o=all.find(x=>String(x.cl.id)===String(id)); if(!o) return;
+    const L=all.filter(x=>x.tName===o.tName&&x.cat===o.cat&&x.folder===o.folder).sort((a,b)=>(a.cl.yp||0)-(b.cl.yp||0)||a.cl.timeSecs-b.cl.timeSecs);
+    vPlayList(L,L.indexOf(o),`${o.folder} · ${o.tName}`);
+}
+// ── archivos originales: se eligen una vez y el navegador los recuerda ──
+const _vFdb=()=>new Promise((ok,ko)=>{ const q=indexedDB.open('ba-videos',1); q.onupgradeneeded=()=>q.result.createObjectStore('h'); q.onsuccess=()=>ok(q.result); q.onerror=()=>ko(q.error); });
+const _vHget=async k=>{ try{ const db=await _vFdb(); return await new Promise(ok=>{ const r=db.transaction('h').objectStore('h').get(k); r.onsuccess=()=>ok(r.result||null); r.onerror=()=>ok(null); }); }catch(e){ return null; } };
+const _vHput=async(k,h)=>{ try{ const db=await _vFdb(); db.transaction('h','readwrite').objectStore('h').put(h,k); }catch(e){} };
+const _vFiles={};   // elegidos en esta sesión: «id|vídeo» → File
+function _vSaveAs(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); }
+function _vMarksCsv(all){
+    const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"', h=s=>{s=Math.max(0,+s||0);return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0');};
+    return '﻿'+[['Partido','Equipo','Ataque/Defensa','Carpeta','Nombre','Inicio','Fin','Inicio (s)','Fin (s)','Nota'].join(';'),
+        ...all.map(o=>[`${o.mk.homeTeam} vs ${o.mk.awayTeam}`,o.tName,o.cat,o.folder,o.cl.label,h(o.cl.timeSecs),h(o.cl.timeEnd),o.cl.timeSecs,o.cl.timeEnd,o.cl.note].map(q).join(';'))].join('\r\n');
+}
+// ── el vídeo de un partido: enlace de YouTube y archivo original (para descargar). opt.only = {tName,cat,folder}; opt.dl = se abre para descargar
+function vRedo(mkKey,opt={}){
+    const mk=_vLib(mkKey); if(!mk) return; document.querySelectorAll('.vr-ov').forEach(o=>o.remove());
+    const all=_vClipsOf(mk).filter(o=>!o.cl.fcbq&&+o.cl.timeEnd>+o.cl.timeSecs);
+    if(!all.length){ toast('Este partido no tiene clips con marca de tiempo','err'); return; }
+    const yt=mk.videoClips.yt||[], {P,n,known}=_vParts(mk,all), only=opt.only;
+    const fm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'), safe=s=>String(s??'').replace(/[\\/:*?"<>|]/g,'-').replace(/[\s.]+$/,'').trim()||'-';
+    const inOnly=o=>!only||(o.tName===only.tName&&o.cat===only.cat&&o.folder===only.folder);
+    let multi=known?n>1:n>1&&yt.length!==1, busy=false, stop=false; const files={}, vids={}, hand={};
+    const partOf=o=>multi?P.get(o.cl):0, np=()=>multi?n:1, keyOf=p=>mk.id+'|'+p;
+    const raw=(o,id,off)=>({lib:o,m:o.mk,yt:id,t0:Math.max(0,+o.cl.timeSecs+off),t1:+o.cl.timeEnd+off,off,tp:'',clk:'',d:null,name:'',pn:'',team:o.tName,ro:1});
+    const teams=[...new Set(all.map(o=>o.tName))], ov=document.createElement('div'); ov.className='vm-ov vr-ov';
+    ov.innerHTML=`<style>.vr-box{max-width:720px;max-height:92vh;overflow:auto}.vr-b{padding:12px 16px;font-size:12.5px;line-height:1.5}.vr-p{border:1px solid var(--bd);border-radius:10px;padding:9px 11px;margin:8px 0}.vr-p>b{display:block;margin-bottom:6px}.vr-r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:5px 0}.vr-r label{min-width:92px;font-weight:700;font-size:11.5px}.vr-r input[type=text]{flex:1;min-width:150px;padding:6px 8px;border:1px solid var(--bd);border-radius:7px}.vr-r input[type=number]{width:74px;padding:6px 8px;border:1px solid var(--bd);border-radius:7px}.vr-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.vr-a button,.vr-r button{border:none;border-radius:8px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer;background:var(--nv);color:#fff}.vr-a button.sec,.vr-r button{background:#f1f5f9;color:var(--nv)}.vr-a button:disabled{opacity:.5;cursor:default}.vr-pr{margin-top:10px}.vr-pr i{display:block;height:7px;background:#16a34a;border-radius:4px;width:0}.vr-pr div{background:#e2e8f0;border-radius:4px;overflow:hidden;margin-bottom:4px}.vr-n{color:var(--t2);font-size:11px}</style>
+      <div class="vm-box vr-box" role="dialog" aria-label="Vídeo del partido"><header><b>${opt.dl?'💾 Descargar clips':'📺 Vídeo del partido'} · ${_esc(mk.homeTeam)} vs ${_esc(mk.awayTeam)}</b><button type="button" class="vm-x" aria-label="Cerrar">✕</button></header><div class="vr-b">
+      <div>${opt.why?`<b>${_esc(opt.why)}</b>`:opt.dl?`<b>${all.filter(inOnly).length} clips${only?` de «${_esc(only.folder)}»`:''}.</b> Elige el vídeo original del ordenador y se cortan ahí mismo (de YouTube no se puede bajar el trozo). Solo se pide la primera vez.`:`<b>${all.length} clips.</b> Sube el partido a YouTube como «Oculto» y pega aquí el enlace: se ven como las acciones.`}</div>
+      ${n>1&&!known?`<label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="vr-multi"${multi?' checked':''}> Los corté de varios vídeos (parece que ${n}, uno por cuarto)</label>`:''}
+      <div class="vr-ps"></div>
+      ${only?'':`<div class="vr-r"><label>Qué clips</label><select class="vr-tm"><option value="">Todos (${all.length})</option>${teams.map(t=>`<option value="${_esc(t)}">${_esc(t)} (${all.filter(o=>o.tName===t).length})</option>`).join('')}</select></div>`}
+      <div class="vr-pr" hidden><div><i></i></div><span class="vr-n"></span></div>
+      <div class="vr-a">${opt.dl?'':'<button type="button" data-a="yt">📺 Guardar enlace</button>'}<button type="button" data-a="zip"${opt.dl?'':' class="sec"'}>💾 Descargar clips (ZIP)</button><button type="button" class="sec" data-a="csv">📋 Marcas de tiempo</button></div>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const $=s=>ov.querySelector(s), row=p=>ov.querySelector(`.vr-p[data-p="${p}"]`), keep={};
+    const setFile=async(p,f)=>{ files[p]=_vFiles[keyOf(p)]=f; if(vids[p]) URL.revokeObjectURL(vids[p].src); const v=vids[p]=document.createElement('video'); v.muted=true; v.preload='metadata'; v.src=URL.createObjectURL(f);
+        const el=row(p)?.querySelector('.vr-f'); if(el) el.textContent='✅ '+f.name;
+        await new Promise(ok=>{ v.onloadedmetadata=ok; v.onerror=ok; setTimeout(ok,15000); });
+        const need=Math.max(0,...all.filter(o=>partOf(o)===p).map(o=>+o.cl.timeEnd)); if(el&&!(isFinite(v.duration)&&v.duration>=need-1)) el.textContent=`⚠️ ${f.name} · dura ${fm(v.duration||0)} y el último clip acaba en ${fm(need)}: ¿es este vídeo?`; };
+    const ready=async p=>{ if(!files[p]&&hand[p]){ try{ if(await hand[p].requestPermission({mode:'read'})==='granted') await setFile(p,await hand[p].getFile()); }catch(e){ const el=row(p)?.querySelector('.vr-f'); if(el) el.textContent='⚠️ Ya no está donde estaba: elígelo otra vez'; delete hand[p]; } } return files[p]; };
+    const offOf=p=>parseFloat(String(row(p).querySelector('.vr-o').value).replace(',','.'))||0;
+    const test=async(p,r)=>{ const o=all.filter(x=>partOf(x)===p).sort((a,b)=>a.cl.timeSecs-b.cl.timeSecs)[0], id=_acYt(r.querySelector('.vr-y').value), off=offOf(p); if(!o) return;
+        if(id){ acPlay([raw(o,id,off)],0,'Prueba: ¿empieza donde toca?'); return; }
+        if(!(await ready(p))){ toast('Pega el enlace o elige el archivo primero','err'); return; }
+        _vPlayFile(o,'Prueba: ¿empieza donde toca?',{src:vids[p].src,t0:Math.max(0,+o.cl.timeSecs),t1:+o.cl.timeEnd}); };
+    const drawParts=()=>{
+        ov.querySelectorAll('.vr-p').forEach(r=>{ keep[r.dataset.p]={y:r.querySelector('.vr-y').value,o:r.querySelector('.vr-o').value}; });
+        $('.vr-ps').innerHTML=Array.from({length:np()},(_,p)=>{ const xs=all.filter(o=>partOf(o)===p), y=yt[p]||{}, k=keep[p]||{y:y.id?'https://youtu.be/'+y.id:'',o:y.off||0};
+            if(opt.dl&&!xs.some(inOnly)) return `<div class="vr-p" data-p="${p}" hidden><input class="vr-y" value="${_esc(k.y)}"><input class="vr-o" value="${_esc(String(k.o))}"></div>`;
+            const a=Math.min(...xs.map(o=>+o.cl.timeSecs)), b=Math.max(...xs.map(o=>+o.cl.timeEnd));
+            return `<div class="vr-p" data-p="${p}"><b>${np()>1?`Vídeo ${p+1} · `:''}${xs.length} clips${xs.length?`, del ${fm(a)} al ${fm(b)}`:''}${y.file?` <span class="vr-n">(${_esc(y.file)})</span>`:''}</b>
+              <div class="vr-r"${opt.dl?' hidden style="display:none"':''}><label>YouTube</label><input type="text" class="vr-y" placeholder="https://youtu.be/…" value="${_esc(k.y)}"></div>
+              <div class="vr-r"${opt.dl?' hidden style="display:none"':''}><label title="Si el de YouTube empieza antes o después que el vídeo con el que cortaste">Ajuste (s)</label><input type="number" class="vr-o" step="0.5" value="${_esc(String(k.o))}"><button type="button" class="vr-t">▶ Probar</button></div>
+              <div class="vr-r"><label>Archivo</label><button type="button" class="vr-pick">📁 Elegir vídeo</button><input type="file" accept="video/*" hidden><span class="vr-n vr-f">${opt.dl?'':'solo hace falta para descargar'}</span></div></div>`; }).join('');
+        ov.querySelectorAll('.vr-p:not([hidden])').forEach(r=>{ const p=+r.dataset.p, inp=r.querySelector('input[type=file]');
+            inp.onchange=e=>{ if(e.target.files[0]) setFile(p,e.target.files[0]); };
+            r.querySelector('.vr-pick').onclick=async()=>{ if(!window.showOpenFilePicker){ inp.click(); return; }
+                try{ const [h]=await showOpenFilePicker({types:[{description:'Vídeo',accept:{'video/*':['.mp4','.mov','.m4v','.webm','.mkv']}}]}); _vHput(keyOf(p),h); hand[p]=h; setFile(p,await h.getFile()); }catch(e){ if(e.name!=='AbortError') inp.click(); } };
+            r.querySelector('.vr-t').onclick=()=>test(p,r);
+            const f=files[p]||_vFiles[keyOf(p)]||(_vMatchKey===mk.name&&_vSrcFile&&(np()===1||_vPartOfFile(mk)===p)?_vSrcFile:null);
+            if(f) setFile(p,f); else _vHget(keyOf(p)).then(async h=>{ if(!h||files[p]) return; hand[p]=h; try{ if(await h.queryPermission({mode:'read'})==='granted') setFile(p,await h.getFile()); else r.querySelector('.vr-f').textContent='✅ '+h.name+' (recordado)'; }catch(e){ delete hand[p]; } }); });
+    };
+    drawParts();
+    const mc=$('.vr-multi'); if(mc) mc.onchange=()=>{ multi=mc.checked; [files,hand].forEach(o=>Object.keys(o).forEach(k=>delete o[k])); Object.keys(_vFiles).forEach(k=>{ if(k.startsWith(mk.id+'|')) delete _vFiles[k]; }); drawParts(); };
+    const close=()=>{ if(busy&&!confirm('Se están cortando los clips. ¿Parar?')) return; stop=true; Object.values(vids).forEach(v=>URL.revokeObjectURL(v.src)); ov.remove(); };
+    const sel=()=>{ const t=$('.vr-tm')?.value; return all.filter(o=>inOnly(o)&&(!t||o.tName===t)); };
+    ov.onclick=e=>{ if((e.target===ov&&!busy)||e.target.closest('.vm-x')) close(); };
+    $('[data-a="csv"]').onclick=()=>_vSaveAs(new Blob([_vMarksCsv(sel())],{type:'text/csv'}),`${safe(mk.name)}_marcas.csv`);
+    const by=$('[data-a="yt"]'); if(by) by.onclick=()=>{
+        const rows=[...ov.querySelectorAll('.vr-p')], bad=rows.find(r=>r.querySelector('.vr-y').value.trim()&&!_acYt(r.querySelector('.vr-y').value));
+        if(bad){ toast('Ese enlace de YouTube no es válido','err'); bad.querySelector('.vr-y').focus(); return; }
+        mk.videoClips.yt=rows.map((r,p)=>({...(yt[p]||{}),id:_acYt(r.querySelector('.vr-y').value)||'',off:offOf(p)})); all.forEach(o=>{ o.cl.yp=partOf(o); });
+        Object.entries(vids).forEach(([p,v])=>{ const y=mk.videoClips.yt[p]; if(y&&files[p]&&isFinite(v.duration)) Object.assign(y,{file:files[p].name,size:files[p].size,dur:Math.round(v.duration*10)/10}); });
+        svL(); if(typeof syncFirebase==='function') syncFirebase(); renderVideoLib();
+        const ok=all.filter(o=>_vYt(mk,o.cl)).length; toast(ok?`✅ ${ok} clips se ven ya desde YouTube`:'Guardado, sin enlace de YouTube','ok'); close(); };
+    $('[data-a="zip"]').onclick=async()=>{
+        if(busy) return; const L=sel().sort((a,b)=>partOf(a)-partOf(b)||a.cl.timeSecs-b.cl.timeSecs);
+        for(const p of new Set(L.map(partOf))) await ready(p);
+        const todo=L.filter(o=>files[partOf(o)]); if(!todo.length){ toast('Elige el vídeo original del ordenador','err'); return; }
+        busy=true; stop=false; ov.querySelectorAll('.vr-a button').forEach(b=>b.disabled=true);
+        const pr=$('.vr-pr'), bar=pr.querySelector('i'), tx=pr.querySelector('span'), zip=new _ZipStore(), used={}, root=safe(mk.name)+(only?' - '+safe(only.folder):''), bad=[]; let k=0,ok=0; pr.hidden=false;
+        const names=new Map(); L.forEach(o=>{ const base=(o.cl.label||'').trim()?safe(o.cl.label):`min_${safe(o.cl.time||fm(o.cl.timeSecs))}`, dir=only?`${root}/`:`${root}/${safe(o.tName)}/${o.cat}/${safe(o.folder)}/`, key=(dir+base).toLowerCase(); let nm=base; if(used[key]!=null) nm=`${base} (${++used[key]})`; else used[key]=0; names.set(o,dir+nm); });
+        const add=async(path,blob)=>zip.add(path,blob,_crc32(new Uint8Array(await blob.arrayBuffer())),blob.size);
+        try{
+            for(const o of todo){ if(stop) return; const p=partOf(o), a=+o.cl.timeSecs, b=+o.cl.timeEnd;
+                tx.textContent=`Cortando ${k+1} de ${todo.length} · ${o.tName} · ${o.cat} · ${o.folder}${o.cl.label?' · '+o.cl.label:''}`;
+                try{ const blob=await _cutClipExact(files[p],a,b,q=>{ bar.style.width=((k+q/100)/todo.length*100)+'%'; },vids[p]); await add(names.get(o)+'.mp4',blob); ok++; }
+                catch(e){ console.warn('no se ha podido cortar',o.cl,e); bad.push(`${names.get(o)} (${fm(a)}–${fm(b)}): ${e.message}`); }
+                k++; bar.style.width=(k/todo.length*100)+'%'; }
+            if(stop) return;
+            if(!ok){ tx.textContent='❌ No se ha podido cortar ninguno. Tiene que ser el vídeo original, en MP4. '+(bad[0]||''); return; }
+            if(!only) await add(`${root}/marcas de tiempo.csv`,new Blob([_vMarksCsv(L)]));
+            if(bad.length) await add(`${root}/no se han podido cortar.txt`,new Blob(['﻿'+bad.join('\r\n')]));
+            const out=zip.blob(); _vSaveAs(out,`${root}_clips.zip`);
+            tx.textContent=`✅ ${ok} clips en el ZIP (${Math.round(out.size/1048576)} MB)${bad.length?` · ${bad.length} no se han podido cortar`:''}${L.length>todo.length?` · ${L.length-todo.length} sin vídeo elegido`:''}`;
+        } finally { busy=false; ov.querySelectorAll('.vr-a button').forEach(b=>b.disabled=false); }
+    };
 }
 // 🩹 Reparar clips con parón. Los clips que la web grababa reproduciendo el vídeo (antes del corte exacto) pueden traer un fotograma
 // quieto de 0,3–1,3 s y ese trozo de jugada perdido. Aquí se buscan (son MP4 «fragmentados» con un salto de tiempo entre fotogramas),
@@ -18367,13 +18551,13 @@ function vPlaceClip(mkKey,tName,cat,folder,id){
         if(!typing&&TL.D&&(e.key==='i'||e.key==='I')){ e.preventDefault(); TL.set('i',TL.now()); return; }
         if(!typing&&TL.D&&(e.key==='o'||e.key==='O')){ e.preventDefault(); TL.set('o',TL.now()); return; }
         if(e.key==='Escape'){ e.preventDefault(); close(); } else if(e.key==='Enter'&&e.target.id!=='vp-nf'&&e.target.tagName!=='SELECT'){ e.preventDefault(); save(true); } };
-    const src=f.cl.videoUrl||(_vMatchKey===mkKey&&_vSrcUrl?_vSrcUrl:null), part=!f.cl.videoUrl&&src;
+    const part=!!(_vMatchKey===mkKey&&_vSrcUrl&&(!f.cl.videoUrl||_vDead(f.cl.videoUrl))&&(f.cl.yp==null||[-1,f.cl.yp].includes(_vPartOfFile(f.mk)))), _yt=_vYt(f.mk,f.cl), src=part?_vSrcUrl:_yt?null:f.cl.videoUrl||null;
     ov.innerHTML=`<div class="vm-box vp-box" role="dialog" aria-label="Colocar clip"><header><b>⇄ Colocar clip <small>${fmt(f.cl.timeSecs)}–${fmt(f.cl.timeEnd)}</small></b>${src?'<button type="button" class="vp-fsb" title="Pantalla completa (F): al acabar el clip te sale este formulario encima del vídeo"><span class="vp-fs-in">⛶ Pantalla completa</span><span class="vp-fs-out">✕ Salir de pantalla completa</span></button>':''}<button type="button" class="vm-x" aria-label="Cerrar">✕</button></header>
-      ${src?`<video class="vp-vid" ${f.cl.videoUrl?`src="${_esc(src)}"`:''} muted autoplay playsinline controls controlslist="nofullscreen" disablepictureinpicture></video>
+      ${src?`<video class="vp-vid" ${!part?`src="${_esc(src)}"`:''} muted autoplay playsinline controls controlslist="nofullscreen" disablepictureinpicture></video>
       <div class="vp-fshint">Al acabar el clip sale el formulario · <b>E</b> sacarlo ya · <b>ESPACIO</b> pausa · <b>J</b>/<b>L</b> velocidad · <b>F</b> o <b>Esc</b> salir</div><div class="vp-spd" hidden></div>
       <div class="vp-panel"><div class="vp-fskeys"><b>ESPACIO</b> play/pausa · <b>INTRO</b> guardar y siguiente · <b>X</b> descartar (2 veces) · <b>J</b>/<b>L</b> atrás/adelante ×1,5 ×2 ×4 · <b>K</b> pausa · <b>E</b> ocultar · <b>F</b> pantalla completa</div>
       <div class="vp-tl"><div class="vp-tl-bar"><i class="vp-tl-sel"></i><i class="vp-tl-ph"></i><b class="vp-tl-h" data-h="i" title="Inicio (tecla I)"></b><b class="vp-tl-h" data-h="o" title="Final (tecla O)"></b></div>
-        <div class="vp-tl-info"><b id="vp-tl-t"></b><span></span><button type="button" id="vp-tl-reset" style="visibility:hidden">↺ Deshacer</button></div><div class="vp-tl-hint">✂️ Arrastra los bordes para recortar por delante o por detrás · <kbd>I</kbd> / <kbd>O</kbd> = inicio / final en el punto actual</div></div>`:'<div class="vp-nov">Este clip aún no tiene vídeo (solo marca de tiempo).</div><div class="vp-panel">'}
+        <div class="vp-tl-info"><b id="vp-tl-t"></b><span></span><button type="button" id="vp-tl-reset" style="visibility:hidden">↺ Deshacer</button></div><div class="vp-tl-hint">✂️ Arrastra los bordes para recortar por delante o por detrás · <kbd>I</kbd> / <kbd>O</kbd> = inicio / final en el punto actual</div></div>`:_yt?`<iframe class="vp-vid" style="border:0;width:100%;aspect-ratio:16/9" allow="autoplay; encrypted-media; fullscreen" src="https://www.youtube.com/embed/${_esc(_yt.id)}?start=${Math.floor(_yt.t0)}&end=${Math.ceil(_yt.t1)}&autoplay=1&mute=1&rel=0&playsinline=1"></iframe><div class="vp-panel">`:'<div class="vp-nov">Este clip aún no tiene vídeo (solo marca de tiempo).</div><div class="vp-panel">'}
       <div class="vp-form"></div>
       <div class="vp-acts"><button type="button" class="sec" id="vp-cancel">Cancelar</button><button type="button" class="del" id="vp-del">🗑️ Descartar</button><span style="flex:1"></span><button type="button" class="sec" id="vp-ok">Guardar</button><button type="button" id="vp-next">Guardar y siguiente ▸</button></div></div></div>`;
     document.body.appendChild(ov);
@@ -18567,8 +18751,8 @@ function acPlay(list, i, title) {
   const P = _acP = { list, i: Math.max(0, Math.min(list.length - 1, i || 0)), ov, auto, yt: null, ready: false };
   const multiM = new Set(list.map(y => y.m)).size > 1, msg = ov.querySelector('.ac-msg');
   const draw = () => { const x = P.list[P.i], ty = AC_TY[x.tp] || [x.tp, ''];
-    ov.querySelector('.ac-now').innerHTML = `<span class="ac-n">${P.i + 1} de ${P.list.length}</span><b>${_esc(x.clk || '')}</b> · ${ty[1]} ${_esc(ty[0])} · <b>${x.d != null ? '#' + _esc(x.d) + ' ' : ''}${_esc(_acShort(x.name))}</b> <span class="ac-tm">${_esc(x.team)}</span>${_acLink(x)}${x.sc ? `<br><span class="ac-sc">Marcador antes: ${_esc(x.m.homeTeam)} <b>${x.sc[0]} – ${x.sc[1]}</b> ${_esc(x.m.awayTeam)}</span>` : ''}`;
-    ov.querySelector('.ac-lst').innerHTML = P.list.map((y, k) => `<div class="ac-it${k === P.i ? ' on' : ''}" data-k="${k}"><span class="ac-dot ${/_OK$/.test(y.tp) ? 'ok' : /_FALLO$/.test(y.tp) ? 'ko' : ''}"></span><span class="ac-q">${_esc(y.clk || '')}</span><span class="ac-tx">${_esc((AC_TY[y.tp] || [y.tp])[0])} · ${y.d != null ? '#' + _esc(y.d) + ' ' : ''}${_esc(_acShort(y.name))}${_acLink(y)}${multiM ? ' · <i>' + _esc(y.m.homeTeam + ' vs ' + y.m.awayTeam) + '</i>' : ''}</span>${y.sc ? `<span class="ac-sc">${y.sc[0]}–${y.sc[1]}</span>` : ''}<span class="ac-pl">▶</span></div>`).join('');
+    ov.querySelector('.ac-now').innerHTML = x.lib ? _vAcNow(x, P.i, P.list.length) : `<span class="ac-n">${P.i + 1} de ${P.list.length}</span><b>${_esc(x.clk || '')}</b> · ${ty[1]} ${_esc(ty[0])} · <b>${x.d != null ? '#' + _esc(x.d) + ' ' : ''}${_esc(_acShort(x.name))}</b> <span class="ac-tm">${_esc(x.team)}</span>${_acLink(x)}${x.sc ? `<br><span class="ac-sc">Marcador antes: ${_esc(x.m.homeTeam)} <b>${x.sc[0]} – ${x.sc[1]}</b> ${_esc(x.m.awayTeam)}</span>` : ''}`;
+    ov.querySelector('.ac-lst').innerHTML = P.list.map((y, k) => y.lib ? _vAcRow(y, k, k === P.i) : `<div class="ac-it${k === P.i ? ' on' : ''}" data-k="${k}"><span class="ac-dot ${/_OK$/.test(y.tp) ? 'ok' : /_FALLO$/.test(y.tp) ? 'ko' : ''}"></span><span class="ac-q">${_esc(y.clk || '')}</span><span class="ac-tx">${_esc((AC_TY[y.tp] || [y.tp])[0])} · ${y.d != null ? '#' + _esc(y.d) + ' ' : ''}${_esc(_acShort(y.name))}${_acLink(y)}${multiM ? ' · <i>' + _esc(y.m.homeTeam + ' vs ' + y.m.awayTeam) + '</i>' : ''}</span>${y.sc ? `<span class="ac-sc">${y.sc[0]}–${y.sc[1]}</span>` : ''}<span class="ac-pl">▶</span></div>`).join('');
     ov.querySelectorAll('.ac-it').forEach(e => e.onclick = () => go(+e.dataset.k));
     const cur = ov.querySelector('.ac-it.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' }); };
   // tramo con final (se para ahí); «libre» (staff ajustando): el vídeo sigue más allá de la jugada
@@ -18610,7 +18794,7 @@ function acPlay(list, i, title) {
     drawEd(); if (P.free) return;   // buscando libremente: se marca y se sigue donde estás
     if (k === 't0') load(); else playRange(Math.max(x.t0, x.t1 - 3), x.t1); };
   const undoEd = i => { const o = P.orig[i]; if (!o) return; Object.assign(P.list[i], o); delete P.orig[i]; };
-  const saveEd = () => { const x = P.list[P.i], c = x.m && x.m.videoActions && x.m.videoActions.clips[x.i]; if (!c) return;
+  const saveEd = () => { if (P.list[P.i].lib) { const x = P.list[P.i]; delete P.orig[P.i]; if (!x.ro) { _vAcSave(x); toast(`💾 Clip ajustado: ${fmtT(x.t0)} – ${fmtT(x.t1)}`, 'ok'); } drawEd(); return; } const x = P.list[P.i], c = x.m && x.m.videoActions && x.m.videoActions.clips[x.i]; if (!c) return;
     c.t0 = x.t0; c.t1 = x.t1; delete P.orig[P.i]; _acSave(); drawEd(); toast(`💾 Jugada ajustada: ${fmtT(x.t0)} – ${fmtT(x.t1)}`, 'ok'); };
   if (edEl) edEl.addEventListener('pointerdown', e => { const tl = e.target.closest('.ac-tl'); if (!tl || !P.tw) return; e.preventDefault();
     const W = P.tw, at = ev => { const r = tl.getBoundingClientRect(); return W.lo + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * (W.hi - W.lo); };
@@ -22520,6 +22704,7 @@ window.vSaveClip = function() {
         note: ''
     });
     
+    try { _vStampClip(matchObj, matchObj.videoClips.teams[tName][cat][folder].slice(-1)[0]); } catch (e) { console.warn(e); }
     svL(); // 🎯 Se guarda la carpeta de clips (S.videoLibs), no un partido
     if (typeof syncFirebase === 'function') syncFirebase();
 
@@ -23446,7 +23631,7 @@ Object.assign(window,{
   jumpToClip,closeClipModal,importFromFCBQ, openRadarProfile,
   vLoadVideo,vSetTeams,vTeamSel,vFullscreen,vSaveClip,vCancelClip,vSetTeamSide,vSetCat,vToggleNewFolder,
   vTogglePlay,vSeekBy,vSpeedForward,vSpeedBackward,vClipMark,vToggleZoom,
-  renderVideoLib,vToggleFolder,vRegenPending,vMergeTeams,vRenameClip,vPlaceClip,vRepairMatch,vDownloadFolder,vDeleteClip,vDeleteFolder,vDeleteMatch,vDownloadMatch,vScrub,acStatEl,acImport,acPlay,acClose,renderActions,acToggleCells,vtView,acDownload,clRowClick,acExplore,acLive,
+  renderVideoLib,vToggleFolder,vRedo,vPlayClip,vPlayList,vRegenPending,vMergeTeams,vRenameClip,vPlaceClip,vRepairMatch,vDownloadFolder,vDeleteClip,vDeleteFolder,vDeleteMatch,vDownloadMatch,vScrub,acStatEl,acImport,acPlay,acClose,renderActions,acToggleCells,vtView,acDownload,clRowClick,acExplore,acLive,
   renderClub,renderStandings,onStdLeagueChange,recalcAllShots,renderCompare,renderClubAstPairs, toggleAdvancedColumns,  openMatchEdit,closeMatchEdit,saveMatchEdit,
   rAll,svL,exportBackup,importBackupFile,undoDeleteMatch,doLogin,doLogout,changeAccessCodes,initAccess,resumeLive,discardLive,checkLiveResume,
   _generateHomeAwayHTML,_installAdvancedUI,renderFisio, openFisioProfile, saveFisioData, deleteFisioData,

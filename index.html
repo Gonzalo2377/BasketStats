@@ -4050,6 +4050,10 @@ body.player-mode .cx-card{display:none!important}
 @media (max-width:600px){.scv-list{grid-template-columns:1fr}.scv-ov{padding:8px}.scv-box{padding:10px}}
 .scv-store{display:flex;align-items:center;gap:8px;margin:-2px 0 10px;font-size:11.5px;color:#64748b}.scv-store .scv-pbar{width:90px;flex:none}.scv-store .scv-pbar i{background:#3b82f6}.scv-store .scv-pbar i.warn{background:#dc2626}.scv-store b{color:#dc2626}
 
+/* v129: YouTube */
+.scv-hb{display:flex;gap:6px;flex-wrap:wrap}.scv-ytw{position:relative;width:100%;aspect-ratio:16/9;max-height:72vh;background:#000;border-radius:10px;overflow:hidden}.scv-ytw iframe,.scv-ytw>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.scv-yt-add{border:0;border-radius:999px;background:#dc2626;color:#fff;font-weight:800;font-size:12px;padding:7px 14px;cursor:pointer}
+
 /* ═══════════ BasketApp · movimiento (solo estilo; con «reducir movimiento» del sistema no se anima nada) ═══════════
    Cada bloque se anima cuando aparece en pantalla (motion.js le pone .ba-in): lo de abajo, al bajar hasta él.
    Las animaciones solo cambian cómo se llega; al acabar, todo queda exactamente como sin ellas. */
@@ -33856,6 +33860,50 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   const codeOf = n => (window.__baTeamCode && window.__baTeamCode(n)) || String(n || '').toUpperCase().trim();
   const shortOf = n => { const k = window.__baTeamCode && window.__baTeamCode(n); return (k && window.__baTeamShort && window.__baTeamShort(k)) || n; };
   const mmss = s => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const r2on = () => !!(window.__baR2 && window.__baR2.on());
+  // ── YouTube ──
+  const ytId = u => { u = String(u || '').trim(); const r = u.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/); return r ? r[1] : (/^[\w-]{11}$/.test(u) ? u : ''); };
+  function ytApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { try { prev && prev(); } catch (e) { } res(); };
+      if (!document.getElementById('yt-api')) { const sc = document.createElement('script'); sc.id = 'yt-api'; sc.src = 'https://www.youtube.com/iframe_api'; sc.onerror = () => rej(new Error('No se ha podido cargar YouTube. Mira la conexión.')); document.head.appendChild(sc); }
+      const t = setInterval(() => { if (window.YT && window.YT.Player) { clearInterval(t); res(); } }, 300);
+      setTimeout(() => { clearInterval(t); rej(new Error('YouTube no responde. Mira la conexión.')); }, 20000);
+    });
+  }
+  // duración del vídeo (y comprobación de que se puede ver incrustado: «Oculto» sí, «Privado» no)
+  const ytProbe = id => ytApi().then(() => new Promise((res, rej) => {
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:-9999px;top:0;width:320px;height:180px'; const el = document.createElement('div'); d.appendChild(el); document.body.appendChild(d);
+    let done = false; const end = (f, v) => { if (done) return; done = true; try { p.destroy(); } catch (e) { } d.remove(); f(v); };
+    const p = new YT.Player(el, { videoId: id, playerVars: { autoplay: 0, controls: 0, playsinline: 1 }, events: {
+      onReady: () => { const tryD = (k) => { const v = p.getDuration && p.getDuration(); if (v > 0) end(res, v); else if (k < 25) setTimeout(() => tryD(k + 1), 200); else { try { p.mute(); p.playVideo(); } catch (e) { } setTimeout(() => { const v2 = p.getDuration && p.getDuration(); v2 > 0 ? end(res, v2) : end(res, 0); }, 2500); } }; tryD(0); },
+      onError: e => end(rej, new Error(e.data === 100 ? 'Ese vídeo no existe o es privado: en YouTube ponlo como «Oculto»' : e.data === 101 || e.data === 150 ? 'Ese vídeo no deja verse fuera de YouTube: en YouTube, «Permitir insertar»' : 'YouTube no deja abrir ese vídeo')) } });
+    setTimeout(() => end(rej, new Error('YouTube no responde. Mira la conexión.')), 20000);
+  }));
+  function ytDlg() {
+    const teams = (window.__baGroupTeams || []).filter(n => !/CLARET/i.test(n)); if (CUR && !teams.some(n => codeOf(n) === codeOf(CUR))) teams.unshift(CUR);
+    const ov = document.createElement('div'); ov.className = 'scv-ov';
+    ov.innerHTML = `<div class="scv-box scv-ubox" role="dialog" aria-label="Vídeo de scouting desde YouTube"><header><b>📺 Vídeo de scouting desde YouTube</b><button type="button" class="scv-x" aria-label="Cerrar">✕</button></header>
+      <label>Enlace de YouTube<input class="scv-url" placeholder="https://youtu.be/…" autocomplete="off"></label>
+      <label>Rival<select class="scv-riv">${teams.map(n => `<option value="${esc(n)}"${codeOf(n) === codeOf(CUR) ? ' selected' : ''}>${esc(shortOf(n))}</option>`).join('')}</select></label>
+      <label>Título<input class="scv-tit" maxlength="80" placeholder="Ej.: Scouting ${esc(shortOf(CUR) || 'rival')}"></label>
+      <p class="scv-info">En YouTube súbelo como <b>Oculto</b> (no «Privado»): solo lo ve quien tenga el enlace, y aquí lo ven los jugadores. Sigue contando quién lo ha visto y cuánto.</p>
+      <div class="scv-prog" hidden><i></i><span></span></div>
+      <div class="scv-ubt"><button type="button" class="scv-go2">Guardar</button></div></div>`;
+    document.body.appendChild(ov); const close = () => ov.remove(); ov.onclick = e => { if (e.target === ov || e.target.closest('.scv-x')) close(); };
+    const pg = ov.querySelector('.scv-prog'), lab = pg.querySelector('span'), msg = t => { pg.hidden = false; pg.querySelector('i').style.width = '0'; lab.textContent = t; };
+    ov.querySelector('.scv-url').focus();
+    ov.querySelector('.scv-go2').onclick = async e => {
+      const id = ytId(ov.querySelector('.scv-url').value); if (!id) { msg('❌ Eso no parece un enlace de YouTube'); return; }
+      const rival = ov.querySelector('.scv-riv').value, title = ov.querySelector('.scv-tit').value.trim() || 'Scouting ' + shortOf(rival);
+      e.target.disabled = true; msg('Comprobando el vídeo en YouTube…');
+      try { const dur = await ytProbe(id);
+        const it = { id: 'v' + Date.now().toString(36), code: codeOf(rival), rival, title, yt: id, url: '', pid: '', dur, size: 0, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, t: Date.now() };
+        await editList(items => [...items, it]); close(); paint(); toast('✅ Vídeo puesto: ya lo pueden ver los jugadores');
+      } catch (er) { e.target.disabled = false; msg('❌ ' + (er.message || er)); }
+    };
+  }
   const MB = b => (b / 1048576).toFixed(0) + ' MB';
   const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   const when = t => { const d = new Date(t), now = new Date(), hm = d.toTimeString().slice(0, 5), y = new Date(now); y.setDate(now.getDate() - 1);
@@ -33931,8 +33979,8 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     if (!here.length && !other.length && !staff) { box.className = ''; box.innerHTML = ''; return; }
     box.className = 'card scv';
     const login = !staff && !me() && here.length ? `<div class="scv-login">Para que cuente que lo has visto, entra con tu usuario de la quiniela. <button type="button" class="scv-go">🏆 Entrar</button></div>` : '';
-    box.innerHTML = `<div class="scv-h"><b>🎬 Vídeo de scouting${CUR ? ' · ' + esc(shortOf(CUR)) : ''}</b>${staff ? '<button type="button" class="scv-up">⬆️ Subir vídeo</button><input type="file" accept="video/*" class="scv-file" hidden>' : ''}</div>
-      ${login}${here.length ? `<div class="scv-list">${here.map(it => tile(it, staff)).join('')}</div>` : `<p class="scv-none">${staff ? 'Todavía no hay vídeo de este rival. Súbelo y los jugadores lo verán aquí.' : 'Todavía no hay vídeo de este rival.'}</p>`}
+    box.innerHTML = `<div class="scv-h"><b>🎬 Vídeo de scouting${CUR ? ' · ' + esc(shortOf(CUR)) : ''}</b>${staff ? `<span class="scv-hb"><button type="button" class="scv-yt-add">📺 Poner enlace de YouTube</button>${r2on() ? '<button type="button" class="scv-up">⬆️ Subir vídeo</button><input type="file" accept="video/*" class="scv-file" hidden>' : ''}</span>` : ''}</div>
+      ${login}${here.length ? `<div class="scv-list">${here.map(it => tile(it, staff)).join('')}</div>` : `<p class="scv-none">${staff ? 'Todavía no hay vídeo de este rival. Súbelo a YouTube como «Oculto», pega aquí el enlace y los jugadores lo verán.' : 'Todavía no hay vídeo de este rival.'}</p>`}
       ${other.length ? `<details class="scv-more"><summary>Vídeos de otros rivales (${other.length})</summary><div class="scv-list">${other.map(it => tile(it, staff)).join('')}</div></details>` : ''}`;
     if (staff) store(box);
     box.querySelectorAll('[data-play]').forEach(b => b.onclick = () => play(b.dataset.play));
@@ -33941,6 +33989,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     const go = box.querySelector('.scv-go'); if (go) go.onclick = () => { const q = $('#ba-pswitch [data-v="q"]'); if (q) q.click(); else if (window.baQuiniOpen) window.baQuiniOpen(); };
     const up = box.querySelector('.scv-up'), f = box.querySelector('.scv-file');
     if (up) { up.onclick = () => f.click(); f.onchange = () => { if (f.files[0]) uploadDlg(f.files[0]); f.value = ''; }; }
+    const ya = box.querySelector('.scv-yt-add'); if (ya) ya.onclick = ytDlg;
   }
 
   // staff: cuánto ocupa el almacén R2 (10 GB gratis; el worker no deja pasar de 9,5)
@@ -33960,9 +34009,22 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     const it = LIST.find(x => x.id === id); if (!it) return;
     const ov = document.createElement('div'); ov.className = 'scv-ov';
     ov.innerHTML = `<div class="scv-box" role="dialog" aria-label="${esc(it.title)}"><header><b>${esc(it.title)}</b><button type="button" class="scv-x" aria-label="Cerrar">✕</button></header>
-      <video src="${esc(it.url)}"${it.thumb ? ` poster="${esc(it.thumb)}"` : ""} controls playsinline preload="auto"></video><p class="scv-note"></p></div>`;
+      ${it.yt ? '<div class="scv-ytw"><div></div></div>' : `<video src="${esc(it.url)}"${it.thumb ? ` poster="${esc(it.thumb)}"` : ""} controls playsinline preload="auto"></video>`}<p class="scv-note"></p></div>`;
     document.body.appendChild(ov);
-    const v = ov.querySelector('video'), note = ov.querySelector('.scv-note');
+    // con YouTube: un objeto con lo mismo que usa el <video> (currentTime, paused, seeking, duration, eventos), leyendo el reproductor cada 0,5 s
+    let v = ov.querySelector('video'); const note = ov.querySelector('.scv-note');
+    if (it.yt) { const H = {}, on = (k, f) => (H[k] = H[k] || []).push(f), fire = k => (H[k] || []).forEach(f => f());
+      v = { currentTime: 0, paused: true, seeking: false, duration: it.dur || 0, playbackRate: 1, addEventListener: on, pause: () => { try { yp && yp.pauseVideo(); } catch (e) { } }, play: () => Promise.resolve() };
+      let yp = null, tk = null, prevT = null;
+      try { await ytApi(); } catch (e) { note.textContent = '⚠️ ' + e.message; }
+      if (window.YT && YT.Player) yp = new YT.Player(ov.querySelector('.scv-ytw > div'), { videoId: it.yt, playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 }, events: {
+        onReady: () => { window.__baScVidYt = yp; v.duration = yp.getDuration() || v.duration; tk = setInterval(() => { if (!document.body.contains(ov)) { clearInterval(tk); return; }
+          const t = yp.getCurrentTime() || 0, st = yp.getPlayerState(); v.playbackRate = yp.getPlaybackRate ? yp.getPlaybackRate() : 1;
+          if (prevT != null && Math.abs(t - prevT) > 1.6 * v.playbackRate + 1) { v.seeking = true; fire('seeking'); v.seeking = false; }   // salto
+          v.currentTime = t; v.paused = st !== 1; prevT = t; if (st === 1) fire('timeupdate'); }, 500); },
+        onStateChange: e => { if (e.data === 2) { v.paused = true; fire('pause'); } else if (e.data === 0) { v.paused = true; v.currentTime = v.duration; fire('ended'); } },
+        onError: () => { note.textContent = '⚠️ YouTube no deja abrir este vídeo: en YouTube tiene que estar como «Oculto» y con «Permitir insertar».'; } } });
+      ov.addEventListener('scv-close', () => { clearInterval(tk); try { yp && yp.destroy(); } catch (e) { } }); }
     const u = me(); let rec = null, dirty = false, saveT = null, last = null;
     if (u && !isStaff()) { await pullMine(); rec = MINE.v[id] = MINE.v[id] || { s: '', n: 0, f: Date.now(), l: 0 }; rec.n = (rec.n || 0) + 1; rec.l = Date.now(); dirty = true; }
     const show = () => { if (!rec) { note.textContent = isStaff() ? 'Staff: lo que veas aquí no cuenta como visto de ningún jugador.' : 'Sin usuario de la quiniela: no consta que lo hayas visto.'; return; }
@@ -33983,7 +34045,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     v.addEventListener('ended', () => { if (rec && last != null) mark(last, v.duration - 0.01, true); show(); flush(); });
     const vis = () => { if (document.hidden) flush(); };
     document.addEventListener('visibilitychange', vis); window.addEventListener('pagehide', flush);
-    const close = () => { v.pause(); flush(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', flush); ov.remove(); paint(); };
+    const close = () => { v.pause(); flush(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', flush); ov.dispatchEvent(new Event('scv-close')); ov.remove(); paint(); };
     ov.onclick = e => { if (e.target === ov || e.target.closest('.scv-x')) close(); };
     show(); flush(); v.play().catch(() => { });
   }

@@ -24157,8 +24157,12 @@ function _renderStAdvanced() {
   const _review = (m, side) => { if (!m || !window.__baMatchReviewHTML) return ''; try { return window.__baMatchReviewHTML(m, side); } catch (e) { console.warn('Conclusiones:', e); return ''; } };
   // partido elegido arriba → solo las conclusiones de ese partido (con o sin jugador)
   if (_topM) {
-    const rv = _review(_topM, _topSide(_topM));
-    body.innerHTML = rv || '<div class="card"><div class="empty">No hay datos suficientes para sacar conclusiones de este partido.</div></div>';
+    const sd = isOurTeam(_topM.homeTeam) ? 'home' : isOurTeam(_topM.awayTeam) ? 'away' : _topSide(_topM), tn = sd === 'home' ? _topM.homeTeam : _topM.awayTeam;
+    window._mtAdv = { m: _topM, side: sd };
+    const on = !!window._mtAdvOn, rv = _review(_topM, _topSide(_topM));
+    body.innerHTML = `<div class="card" style="margin-bottom:10px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button type="button" onclick="window._mtAdvOn=!window._mtAdvOn;window._renderStAdvanced()" style="padding:6px 14px;border-radius:8px;border:2px solid var(--ac);background:${on ? 'var(--ac)' : '#fff'};color:${on ? '#fff' : 'var(--ac)'};font-size:12px;font-weight:800;cursor:pointer">📊 ${on ? 'Ocultar' : 'Ver'} stats avanzadas · ${_esc(tn)}</button><span style="font-size:10.5px;color:var(--t3)">La misma tabla del Club, solo con este partido</span></div>${on ? '<div id="mt-advanced-players" style="margin-top:10px"></div>' : ''}</div>`
+      + (rv || '<div class="card"><div class="empty">No hay datos suficientes para sacar conclusiones de este partido.</div></div>');
+    if (on) _renderAdvancedMatchTable();
     return;
   }
   if (!player) {
@@ -24271,7 +24275,7 @@ function _advRowsFor(source, scope){
       const team = data[1];
       const players = data[2];
       
-      if(scope === 'cl' && !window._clSides.has(m.id + '|' + side)) return;
+      if((scope === 'cl' || scope === 'mt') && !(scope === 'mt' ? window._mtSides : window._clSides).has(m.id + '|' + side)) return;
 
       const tPts = Number(team === m.homeTeam ? m.scoreHome : m.scoreAway) || 0;
       const oppPts = Number(team === m.homeTeam ? m.scoreAway : m.scoreHome) || 0;
@@ -24407,7 +24411,7 @@ function _advRowsFor(source, scope){
 // Tocar una celda de stat → historial de esa stat del jugador (partido a partido y acumulado). Nombre, dorsal o PJ → ficha, como siempre.
 function _advRowClick(ev, tr, scope){
   const td = ev.target.closest('td[data-c]');
-  if (td) _advHistory(tr.dataset.n, td.dataset.c, scope);
+  if (td && scope !== 'mt') _advHistory(tr.dataset.n, td.dataset.c, scope);
   else openPlayerProfile(tr.dataset.n, '__ALL__', '');
 }
 const _ADV_COLS = {
@@ -24456,7 +24460,7 @@ function _advHistory(name, col, scope){
   const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(), key = norm(name);
   // solo cuentan los partidos en los que sale él (los demás no cambian sus números): así va rápido aunque haya toda la liga cargada
   const sorted = src.filter(m => ((m.homePlayers || []).concat(m.awayPlayers || [])).some(p => norm(p.name) === key)).sort((a, b) => _dateKey(a.date).localeCompare(_dateKey(b.date)) || ((Number(a.id) || 0) - (Number(b.id) || 0)));
-  const sideOf = m => ['home', 'away'].find(s => (scope !== 'cl' || window._clSides.has(m.id + '|' + s)) && ((s === 'home' ? m.homePlayers : m.awayPlayers) || []).some(p => norm(p.name) === key));
+  const sideOf = m => ['home', 'away'].find(s => ((scope !== 'cl' && scope !== 'mt') || (scope === 'mt' ? window._mtSides : window._clSides).has(m.id + '|' + s)) && ((s === 'home' ? m.homePlayers : m.awayPlayers) || []).some(p => norm(p.name) === key));
   const rowOf = ms => _advRowsFor(ms, scope).find(r => norm(r.name) === key);
   const val = r => r && Number.isFinite(r[col]) ? r[col] : NaN;
   const meIn = m => { const sd = sideOf(m); return sd ? ((sd === 'home' ? m.homePlayers : m.awayPlayers) || []).find(p => norm(p.name) === key) : null; };
@@ -24567,6 +24571,7 @@ function _advHistory(name, col, scope){
 window._advRowClick = _advRowClick; window._advHistory = _advHistory;
 
 function _renderAdvancedPlayerTable(scope){
+  if (scope === 'mt') return _renderAdvancedMatchTable();
   const classicEl = scope === 'st' ? document.getElementById('st-agg-wrap') : document.getElementById('cl-players')?.closest('.tw');
   if(!classicEl) return;
 
@@ -24609,6 +24614,15 @@ function _renderAdvancedPlayerTable(scope){
     source = _ours.map(o => o.m);
   }
 
+  return _paintAdvancedTable(scope, source, box);
+}
+// 🧠 tabla de avanzadas de nuestro equipo solo en el partido elegido (pestaña Avanzadas de Estadísticas)
+function _renderAdvancedMatchTable(){
+  const box = document.getElementById('mt-advanced-players'), m = window._mtAdv && window._mtAdv.m; if (!box || !m) return;
+  window._mtSides = new Set([m.id + '|' + window._mtAdv.side]);
+  _paintAdvancedTable('mt', [m], box);
+}
+function _paintAdvancedTable(scope, source, box){
   window._advSrc = window._advSrc || {}; window._advSrc[scope] = source;   // para el historial al tocar una celda
   const pc = x => Number.isFinite(x) ? (x * 100).toFixed(1) + '%' : '—';
   const num = x => Number.isFinite(x) ? x.toFixed(2) : '—';

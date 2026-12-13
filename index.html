@@ -9388,11 +9388,11 @@ function _szHTML(D, o) {
     const ok = D.sys.filter(s => s.n >= 3), best = ok.length > 1 ? Math.max(...ok.map(s => s.pts / s.n)) : null, worst = ok.length > 1 ? Math.min(...ok.map(s => s.pts / s.n)) : null;
     const bS = ok.find(s => s.pts / s.n === best), wS = ok.find(s => s.pts / s.n === worst);
     const read = bS && wS && bS !== wS ? `<p class="sz-read">✅ Mejor: <b>${_esc(bS.sys)}</b> (${f1(bS.pts / bS.n)} pts/pos. en ${bS.n}) &nbsp;·&nbsp; ⚠️ Peor: <b>${_esc(wS.sys)}</b> (${f1(wS.pts / wS.n)} en ${wS.n})</p>` : '';
-    const C = !!o.compact;
-    sysH = read + `<div class="clp-w" style="overflow-x:auto"><table class="clp sz-t"><thead><tr><th class="clp-l">Jugada</th><th title="Posesiones en que se jugó">Veces</th><th>Pts</th><th title="Puntos por posesión">Pts/pos.</th>${C ? '' : '<th title="Posesiones que acabaron con puntos">Anotan</th>'}<th title="Acierto en tiros de campo">TC</th><th>Pérd.</th>${C ? '' : '<th class="clp-l" title="Quién la acaba (tiro o pérdida)">La acaba</th>'}</tr></thead><tbody>${D.sys.map(s => {
+    const C = !!o.compact, N = !!o.side;
+    sysH = read + `<div class="clp-w" style="overflow-x:auto"><table class="clp sz-t"><thead><tr><th class="clp-l">Jugada</th><th title="Posesiones en que se jugó">Veces</th><th>Pts</th><th title="Puntos por posesión">Pts/pos.</th>${C || N ? '' : '<th title="Posesiones que acabaron con puntos">Anotan</th>'}<th title="Acierto en tiros de campo">TC</th>${N ? '' : '<th>Pérd.</th>'}${C || N ? '' : '<th class="clp-l" title="Quién la acaba (tiro o pérdida)">La acaba</th>'}</tr></thead><tbody>${D.sys.map(s => {
       const ppp = s.pts / s.n, cls = s.n >= 3 && ppp === best ? ' sz-g' : s.n >= 3 && ppp === worst ? ' sz-b' : '';
       const top = Object.entries(s.who).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([w, c]) => `${_esc(_clShort(w))} <small>${c}</small>`).join(' · ');
-      return `<tr><td class="clp-n"><span class="sz-sys">${_esc(s.sys)}</span>${C && top ? `<small class="sz-wc">${top}</small>` : ''}</td><td>${s.n}</td><td>${s.pts}</td><td class="${cls.trim()}"><b>${f1(ppp)}</b></td>${C ? '' : `<td>${pc(s.scored, s.n)}</td>`}<td>${pc(s.fgm, s.fga)}<small>${s.fgm}/${s.fga}</small></td><td>${s.to || '<span class="clp-z">0</span>'}</td>${C ? '' : `<td class="sz-who">${top || '—'}</td>`}</tr>`; }).join('')}</tbody></table></div>`;
+      return `<tr><td class="clp-n"><span class="sz-sys">${_esc(s.sys)}</span>${C && top ? `<small class="sz-wc">${top}</small>` : ''}</td><td>${s.n}</td><td>${s.pts}</td><td class="${cls.trim()}"><b>${f1(ppp)}</b></td>${C || N ? '' : `<td>${pc(s.scored, s.n)}</td>`}<td>${pc(s.fgm, s.fga)}${N ? ` <small class="sz-in">${s.fgm}/${s.fga}</small>` : `<small>${s.fgm}/${s.fga}</small>`}</td>${N ? '' : `<td>${s.to || '<span class="clp-z">0</span>'}</td>`}${C || N ? '' : `<td class="sz-who">${top || '—'}</td>`}</tr>`; }).join('')}</tbody></table></div>`;
   }
   const zr = (lab, z, rival) => { const p = _szPoss(z); return `<tr><td class="clp-n">${lab}</td><td>${Math.round(p)}</td><td><b>${p >= 1 ? f1(z.pts / p) : '—'}</b></td><td>${pc(z.t3m, z.t3a)}</td><td>${p >= 1 ? Math.round(z.to / p * 100) + '%' : '—'}</td></tr>`; };
   const zt = (title, a, b, la, lb, note) => { const pa = _szPoss(a), pb = _szPoss(b), ok = pa >= 1 && pb >= 1, d = ok ? b.pts / pb - a.pts / pa : 0;
@@ -9401,15 +9401,15 @@ function _szHTML(D, o) {
     : `<div class="sz-zg">${zt('⚔️ Nuestro ataque', D.Z.att[0], D.Z.att[1], 'Contra individual', 'Contra zona', d => Math.abs(d) < 0.05 ? 'Atacamos igual contra zona que contra individual.' : d > 0 ? `Contra zona metemos <b>${f1(d)}</b> puntos más por posesión.` : `Contra zona metemos <b>${f1(-d)}</b> puntos menos por posesión: nos cuesta.`)}
       ${zt('🛡️ Nuestra defensa', D.Z.def[0], D.Z.def[1], 'En individual', 'En zona', d => Math.abs(d) < 0.05 ? 'Nos meten lo mismo en zona que en individual.' : d < 0 ? `En zona nos meten <b>${f1(-d)}</b> puntos menos por posesión: funciona.` : `En zona nos meten <b>${f1(d)}</b> puntos más por posesión.`)}</div>`;
   return `<style>.sz-t td small{display:block;font-size:9.5px;color:var(--t3)}.sz-t td.sz-g{background:#dcfce7;color:#15803d}.sz-t td.sz-b{background:#fee2e2;color:#b91c1c}.sz-sys{display:inline-block;padding:2px 9px;border-radius:999px;background:#f5f3ff;color:#5b21b6;font-weight:900}
-    .sz-t td.sz-who{text-align:left!important;font-size:11.5px;white-space:nowrap}.sz-t td.sz-who small{display:inline;color:var(--t3);font-size:10px}.sz-zg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.sz-zc h6{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:var(--nv);margin:0 0 6px}.sz-zc table{border:1px solid var(--bd);border-radius:10px}.sz-note{font-size:11.5px;color:var(--nv);margin:6px 0 0}.sz-read{font-size:12px;color:var(--nv);margin:0 0 8px;line-height:1.5}.sz-t td small.sz-wc{font-size:10px;font-weight:600;color:var(--t3);margin-top:2px}.sz-t td small.sz-wc small{display:inline}.sz-h{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--nv);margin:12px 0 6px}</style>
-    ${o.intro ? `<p style="font-size:11.5px;color:var(--t2);margin:0 0 8px">${o.intro}</p>` : ''}<div class="sz-h">Jugadas</div>${sysH}<div class="sz-h">Zona</div>${zH}`;
+    .sz-t td.sz-who{text-align:left!important;font-size:11.5px;white-space:nowrap}.sz-t td.sz-who small{display:inline;color:var(--t3);font-size:10px}.sz-zg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.sz-zc h6{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:var(--nv);margin:0 0 6px}.sz-zc table{border:1px solid var(--bd);border-radius:10px}.sz-note{font-size:11.5px;color:var(--nv);margin:6px 0 0}.sz-read{font-size:12px;color:var(--nv);margin:0 0 8px;line-height:1.5}.sz-t td small.sz-wc{font-size:10px;font-weight:600;color:var(--t3);margin-top:2px}.sz-t td small.sz-wc small{display:inline}.sz-h{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--nv);margin:12px 0 6px}.sz-2c{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.sz-2c .sz-zg{grid-template-columns:minmax(0,1fr)}.sz-2c .sz-t td{padding:4px 8px}.sz-t td small.sz-in{display:inline;margin-left:3px}@media (max-width:900px){.sz-2c{grid-template-columns:minmax(0,1fr)}}</style>
+    ${o.intro ? `<p style="font-size:11.5px;color:var(--t2);margin:0 0 8px">${o.intro}</p>` : ''}${o.side ? `<div class="sz-2c"><div><div class="sz-h">Jugadas</div>${sysH}</div><div><div class="sz-h">Zona</div>${zH}</div></div>` : `<div class="sz-h">Jugadas</div>${sysH}<div class="sz-h">Zona</div>${zH}`}`;
 }
 function _szLiveCard() { try { return `<div class="card" style="margin:0; flex-shrink:0"><div class="ct">📋 Jugadas y zona</div>${_szHTML(_szData([{ events: lv.events, side: _lvOurSide() }]), { compact: true })}</div>`; } catch (e) { console.error('Jugadas y zona:', e); return ''; } }
 function renderClubSysZone(ours) {
   const el = document.getElementById('cl-sysz'); if (!el) return;
   const list = (ours || []).map(o => ({ events: o.m.events || [], side: o.side }));
   const D = _szData(list);
-  el.innerHTML = `<div class="ct">📋 Jugadas y zona</div>` + _szHTML(D, { intro: `Sale de los partidos apuntados en directo con la barra de jugadas y zona (${D.gS || D.gZ ? Math.max(D.gS, D.gZ) + ' partido' + (Math.max(D.gS, D.gZ) !== 1 ? 's' : '') : 'ninguno todavía'}).` });
+  el.innerHTML = `<div class="ct">📋 Jugadas y zona</div>` + _szHTML(D, { side: true, intro: `Sale de los partidos apuntados en directo con la barra de jugadas y zona (${D.gS || D.gZ ? Math.max(D.gS, D.gZ) + ' partido' + (Math.max(D.gS, D.gZ) !== 1 ? 's' : '') : 'ninguno todavía'}).` });
 }
 window.__lvRefresh = () => { rLvAll(); };
 
@@ -15233,6 +15233,15 @@ function openPlayerProfile(name, team, targetSeason){
  }
 }
 
+// 👥 Plantilla del U.E. Claret A sènior 2026-27: los 12 del partido contra el AESE (12/12/2026).
+// Cualquier otro sube del B: no sale en las tablas de jugadores del Claret (sí cuenta en los totales del equipo).
+const _CL_PLANTILLA = new Set(['ARMAK KARIMI GONZALEZ', 'ALBERT SITJES LOZANO', 'JAVIER VICENTE NIETO', 'ADRIA ORDOBAS BENGADO', 'ADRIA TORROJA CORBELLA', 'SOWKIN SHETTY',
+  'SERGI CARRASCO LEON', 'JORDI POCH CAMPABADAL', 'HECTOR GIMENEZ ANTON', 'MARTI GOMEZ GARCIA', 'GONZALO FERNANDO BADAL', 'ORIOL ABY TASCON MARQUIE']);
+const _clRoN = n => String(n || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const _clRoIn = n => _CL_PLANTILLA.has(_clRoN(n));
+const _clRo = n => !window._clRosterOn || _clRoIn(n);   // en la pestaña Claret, con el sènior A de esta temporada
+// ¿se aplica la plantilla a estos partidos? solo sènior A de la 2026-27 (otras temporadas o equipos: todos)
+const _clRoFor = ms => ms.length > 0 && ms.every(m => _isOurSeniorA(m) && (!m.season || /2026-?27/.test(m.season)));
 function renderClub(){
   const getRealMinSecs = (mObj, pObj, side) => {
       const _off = _minNum(pObj && pObj.min);
@@ -15306,6 +15315,7 @@ function renderClub(){
   _frButton('cl-sf', 'cl');
   if (!_frOn('cl')) { const off = ours.filter(o => !_isFriendly(o.m)); if (off.length) ours.splice(0, ours.length, ...off); }   // amistosos fuera salvo que se activen
   { const sg = _segFill('cl-seg', ours.map(o => o.m), 'cl'); if (sg) { const keep = new Set(_segApply(ours.map(o => o.m), sg)); ours.splice(0, ours.length, ...ours.filter(o => keep.has(o.m))); } }   // 📅 últimos N / un mes
+  window._clRosterOn = _clRoFor(ours.map(o => o.m));
   window._oursCache = ours;   // las demás secciones de la pestaña (parejas de asistencias, avanzadas…) usan estos mismos partidos
   const G = ours.length;
   const kEl = document.getElementById('cl-kpis');
@@ -15383,7 +15393,7 @@ function renderClub(){
 
   if(kEl) kEl.innerHTML = _clKpisHTML(ours);
 
-  _clPlayers = players.map(p => {
+  _clPlayers = players.filter(p => _clRo(p.name)).map(p => {
       const pTotMinDec = p._secs / 60; 
       return {
           ...p,
@@ -19914,7 +19924,7 @@ window.__qtrSet = (id, k) => { const c = window.__qtrCache[id]; if (!c) return; 
 
 function _qtrPlayers(D, k) {
   const avgOf = o => (k === 'min' ? o.gM : _QTR_DETK.has(k) ? o.gD : o.g);
-  return Object.values(D.P).map(o => { const n = avgOf(o), q = o.q[k] || _qtrZ(); return { o, n, v: q.map(x => (n ? x / n : 0)) }; })
+  return Object.values(D.P).filter(o => !D.ro || _clRoIn(o.name)).map(o => { const n = avgOf(o), q = o.q[k] || _qtrZ(); return { o, n, v: q.map(x => (n ? x / n : 0)) }; })
     .filter(r => r.n > 0 && r.v.some(x => x > 0)).map(r => ({ ...r, tot: r.v.reduce((a, b) => a + b, 0) })).sort((a, b) => b.tot - a.tot);
 }
 const _qtrF = v => v.toFixed(1).replace('.', ',');
@@ -19994,17 +20004,18 @@ const _QTR_CSS = `<style>
 .qt-team td.qt-g{background:#dcfce7;color:#15803d;font-weight:900}.qt-team td.qt-b{background:#fee2e2;color:#b91c1c;font-weight:900}
 .qt-txt p{font-size:12px;color:var(--nv);line-height:1.45;margin:0 0 6px}.qt-chip{display:inline-block;padding:1px 7px;border-radius:999px;background:#eff6ff;color:#1e3a8a;font-size:11px;margin:0 2px 2px 0}
 .qt-st td{font-size:11.5px}
+.qt-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qt-2 .qt-legn{display:block}.qt-2 .qt-t td{padding:4px 6px}.qt-2 h5{margin-top:6px}@media (max-width:1100px){.qt-2{grid-template-columns:minmax(0,1fr)}}
 </style>`;
 
 function _qtrCardInner(id, c) {
   const { D, keys, who, team } = c, k = keys.includes(c.k) ? c.k : keys[0], reads = _qtrReads(D, who);
   return `<div class="qt" id="${id}">${c.title ? `<h4>${c.title}</h4>` : ''}<p class="qt-intro">${c.intro}</p>
-    ${team ? `<h5>Equipo</h5>${_qtrTeamTable(D)}` : ''}
+    ${team ? `<div class="qt-grid qt-2"><div><h5>Equipo</h5>${_qtrTeamTable(D)}</div><div><h5>Jugadores por cuarto</h5><div class="qt-tabs">${keys.map(x => `<button type="button"${x === k ? ' class="on"' : ''} onclick="__qtrSet('${id}','${x}')" title="${_QTR_M[x][1]}">${_QTR_M[x][0]}</button>`).join('')}</div>${_qtrPlayerTable(D, k)}</div></div></div>` : `
     <div class="qt-grid"><div><h5>Jugadores por cuarto</h5><div class="qt-tabs">${keys.map(x => `<button type="button"${x === k ? ' class="on"' : ''} onclick="__qtrSet('${id}','${x}')" title="${_QTR_M[x][1]}">${_QTR_M[x][0]}</button>`).join('')}</div>${_qtrPlayerTable(D, k)}</div>
-    <div class="qt-txt">${reads.length ? `<h5>Lo que destaca</h5>${reads.map(h => `<p>${h}</p>`).join('')}` : ''}<h5>Titulares</h5>${_qtrStarters(D, who)}</div></div></div>`;
+    <div class="qt-txt">${reads.length ? `<h5>Lo que destaca</h5>${reads.map(h => `<p>${h}</p>`).join('')}` : ''}<h5>Titulares</h5>${_qtrStarters(D, who)}</div></div></div>`}`;
 }
 function _qtrCard(list, o) {
-  const D = _qtrData(list); if (!D.T.g) return '';
+  const D = _qtrData(list); if (!D.T.g) return ''; if (o.team && window._clRosterOn) D.ro = true;
   const id = o.id || 'qt' + Math.random().toString(36).slice(2, 8), c = { D, keys: o.keys, k: (window.__qtrCache[id] && window.__qtrCache[id].k) || o.keys[0], who: o.who, team: o.team, title: o.title, intro: o.intro };
   window.__qtrCache[id] = c; return _QTR_CSS + _qtrCardInner(id, c);
 }
@@ -20100,7 +20111,7 @@ function _clComboCalc(ours, size) {
     E.segs.forEach(sg => { if (sg.court.length >= size) comb(sg.court.slice().sort(), size).forEach(s => { get(s).min += (sg.t1 - sg.t0) / 60; }); });
     E.scores.forEach(sc => { if (sc.oc.length >= size) comb(sc.oc.slice().sort(), size).forEach(s => { const c = get(s); c.pm += sc.d; if (sc.ours) c.ev++; }); });
   });
-  return Object.values(combos).filter(c => c.min >= 1);
+  return Object.values(combos).filter(c => c.min >= 1 && c.full.every(_clRo));
 }
 // fotos de una combinación (círculos solapados); sin foto, la inicial
 const _clComboAvs = l => `<span class="cb-avs">${(l.full || []).map((n, i) => { const f = _clFoto(n); return `<span class="cb-av${f ? ' ph' : ''}" title="${_esc(n)}">${f ? `<img src="${f}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('ph');this.remove()">` : ''}<b>${_esc(String((l.names || [])[i] || n).slice(0, 2))}</b></span>`; }).join('')}</span>`;
@@ -20147,8 +20158,8 @@ function renderClubSubs(ours) {
       inn.forEach(n => { const x = P[n] = P[n] || { o: 0, opm: 0, i: 0, ipm: 0 }; x.i++; x.ipm += pm; });
     });
   });
-  const names = Object.keys(P).sort((a, b) => _clShort(a).localeCompare(_clShort(b)));
-  const list = Object.values(S2).filter(s => !who || s.out.includes(who) || s.in.includes(who));
+  const names = Object.keys(P).filter(_clRo).sort((a, b) => _clShort(a).localeCompare(_clShort(b)));
+  const list = Object.values(S2).filter(s => (!who || s.out.includes(who) || s.in.includes(who)) && s.out.concat(s.in).every(_clRo));
   const sort = window._clSubsSort, sorted = list.slice().sort(sort === 'pm' ? (a, b) => b.pm - a.pm || b.n - a.n : (a, b) => b.n - a.n || b.pm - a.pm).slice(0, 6);
   const tab = (k, lab) => `<button onclick="window.changeSubsSort('${k}')" style="flex:1; padding:4px 0; border-radius:4px; border:1px solid ${sort === k ? 'var(--nv)' : 'var(--bd)'}; background:${sort === k ? 'var(--nv)' : '#f8fafc'}; color:${sort === k ? '#fff' : 'var(--t2)'}; font-size:10px; font-weight:800; cursor:pointer">${lab}</button>`;
   const sel = `<select onchange="window.changeSubsWho(this.value)" style="height:26px;font-size:10.5px;font-weight:700;border:1px solid var(--bd);border-radius:4px;padding:0 4px;max-width:150px"><option value="">Todos los jugadores</option>${names.map(n => `<option value="${_esc(n)}"${n === who ? ' selected' : ''}>${short(n)}</option>`).join('')}</select>`;
@@ -20348,6 +20359,7 @@ function renderClubAstPairs(){
       anyAst=true;
       if(!ev.to||!ev.player)return;
       if(ev.team!==o.side)return;   // solo nuestro equipo
+      if(!_clRo(ev.player)||!_clRo(ev.to))return;   // solo la plantilla
       const [x,y]=[ev.player,ev.to].sort();
       const k=`${x}|${y}`;
       if(!pairs[k])pairs[k]={a:x,b:y,total:0,fwd:0,bwd:0};
@@ -24353,7 +24365,8 @@ function _advRowsFor(source, scope){
   const num1 = x => Number.isFinite(x) ? x.toFixed(1) : '—';
   const num0 = x => Number.isFinite(x) ? Math.round(x) : '—'; 
 
-  const list = [...people.values()].map(p => {
+  const _roOn = (scope === 'cl' && window._clRosterOn) || (scope === 'mt' && window._mtRosterOn);
+  const list = [...people.values()].filter(p => !_roOn || _clRoIn(p.name)).map(p => {
     const a = _advancedPlayer(p.name, '__ALL__', source);
     const pTotMinDec = p.minSecs / 60;
     
@@ -24619,7 +24632,7 @@ function _renderAdvancedPlayerTable(scope){
 // 🧠 tabla de avanzadas de nuestro equipo solo en el partido elegido (pestaña Avanzadas de Estadísticas)
 function _renderAdvancedMatchTable(){
   const box = document.getElementById('mt-advanced-players'), m = window._mtAdv && window._mtAdv.m; if (!box || !m) return;
-  window._mtSides = new Set([m.id + '|' + window._mtAdv.side]);
+  window._mtSides = new Set([m.id + '|' + window._mtAdv.side]); window._mtRosterOn = _clRoFor([m]);
   _paintAdvancedTable('mt', [m], box);
 }
 function _paintAdvancedTable(scope, source, box){

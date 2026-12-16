@@ -8289,7 +8289,7 @@ window.tacSideModal = function(type, team) {
                 (pls||[]).forEach(p => {
                     if(!pMap[p.name]) pMap[p.name] = { name: p.name, dorsal: p.dorsal, games: 0, min: 0, pts: 0, t2m: 0, t2a: 0, t3m: 0, t3a: 0, tlm: 0, tla: 0, reb: 0, ast: 0 };
                     const rp = pMap[p.name];
-                    rp.games++; rp.min+=_minNum(p.min); rp.pts+=p.pts||0;
+                    rp.games+=_pj(p); rp.min+=_minNum(p.min); rp.pts+=p.pts||0;
                     rp.t2m+=p.t2Made||0; rp.t2a+=p.t2Att||0;
                     rp.t3m+=p.t3Made||0; rp.t3a+=p.t3Att||0;
                     rp.tlm+=p.tlMade||0; rp.tla+=p.tlAtt||0;
@@ -8336,13 +8336,13 @@ window.tacSideModal = function(type, team) {
                         <tr style="cursor:pointer;border-bottom:1px solid #f1f5f9;transition:background 0.2s" onclick="window.toggleTacIndivPl(${idx}, '${_esc(p.name)}', '${team}', ${isAcc})">
                             <td style="font-weight:900;text-align:left;color:#3b82f6;padding:14px 12px;">#${p.dorsal} ${_esc(p.name)} <span style="font-size:10px;margin-left:6px;background:#eff6ff;padding:3px 8px;border-radius:6px;color:#1e40af">▾ MAPAS</span></td>
                             <td style="text-align:center;padding:14px 12px;">${p.games}</td>
-                            <td style="text-align:center;padding:14px 12px;font-weight:800;color:var(--t2)">${fmtMin(p.min/p.games)}</td>
-                            <td style="text-align:center;padding:14px 12px;"><b style="color:var(--nv);font-size:15px">${(p.pts/p.games).toFixed(1)}</b></td>
+                            <td style="text-align:center;padding:14px 12px;font-weight:800;color:var(--t2)">${fmtMin(p.min/(p.games||1))}</td>
+                            <td style="text-align:center;padding:14px 12px;"><b style="color:var(--nv);font-size:15px">${(p.pts/(p.games||1)).toFixed(1)}</b></td>
                             <td style="text-align:center;padding:14px 12px;">${pc(p.t2m, p.t2a)}</td>
                             <td style="text-align:center;padding:14px 12px;">${pc(p.t3m, p.t3a)}</td>
                             <td style="text-align:center;padding:14px 12px;">${pc(p.tlm, p.tla)}</td>
-                            <td style="text-align:center;padding:14px 12px;">${(p.reb/p.games).toFixed(1)}</td>
-                            <td style="text-align:center;padding:14px 12px;">${(p.ast/p.games).toFixed(1)}</td>
+                            <td style="text-align:center;padding:14px 12px;">${(p.reb/(p.games||1)).toFixed(1)}</td>
+                            <td style="text-align:center;padding:14px 12px;">${(p.ast/(p.games||1)).toFixed(1)}</td>
                         </tr>
                         <tr id="tac-indiv-${idx}" style="display:none;background:#f8fafc">
                             <td colspan="9" style="padding:0">
@@ -11706,7 +11706,7 @@ function renderDash(){
   const dbzs=document.getElementById('db-zs');
   if(dbzs)dbzs.innerHTML=zwd.length?`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px">${zwd.map(z=>`<div class="kpi"><div class="kv" style="font-size:15px">${pf(zs[z].m,zs[z].a)}</div><div class="kl">${z}</div><div class="ks">${zs[z].m}/${zs[z].a}</div></div>`).join('')}</div>`:'';
 
-  const agg={};filt.forEach(p=>{if(!agg[p.name])agg[p.name]={name:p.name,team:p.team,g:0,pts:0,val:0,t3M:0,t3A:0,t2M:0,t2A:0,tlM:0,tlA:0,fc:0,pm:0,min:0,maxFc:0};const a=agg[p.name];a.g++;a.pts+=p.pts;a.val+=(p.val||0);a.t3M+=(p.t3Made||0);a.t3A+=(p.t3Att||0);a.t2M+=(p.t2Made||0);a.t2A+=(p.t2Att||0);a.tlM+=(p.tlMade||0);a.tlA+=(p.tlAtt||0);a.fc+=(p.fc||0);a.pm+=(p.pm||0);a.min+=_minNum(p.min);a.stl=(a.stl||0)+(p.stl||0);a.blk=(a.blk||0)+(p.blk||0);a.to=(a.to||0)+(p.to||0);a.reb=(a.reb||0)+(p.reb||0);a.ast=(a.ast||0)+(p.ast||0);if((p.fc||0)>a.maxFc)a.maxFc=(p.fc||0);});
+  const agg={};filt.forEach(p=>{if(!agg[p.name])agg[p.name]={name:p.name,team:p.team,g:0,pts:0,val:0,t3M:0,t3A:0,t2M:0,t2A:0,tlM:0,tlA:0,fc:0,pm:0,min:0,maxFc:0};const a=agg[p.name];a.g+=_pj(p);a.pts+=p.pts;a.val+=(p.val||0);a.t3M+=(p.t3Made||0);a.t3A+=(p.t3Att||0);a.t2M+=(p.t2Made||0);a.t2A+=(p.t2Att||0);a.tlM+=(p.tlMade||0);a.tlA+=(p.tlAtt||0);a.fc+=(p.fc||0);a.pm+=(p.pm||0);a.min+=_minNum(p.min);a.stl=(a.stl||0)+(p.stl||0);a.blk=(a.blk||0)+(p.blk||0);a.to=(a.to||0)+(p.to||0);a.reb=(a.reb||0)+(p.reb||0);a.ast=(a.ast||0)+(p.ast||0);if((p.fc||0)>a.maxFc)a.maxFc=(p.fc||0);});
   const topL=Object.values(agg).sort((a,b)=>b.pts-a.pts).slice(0,8);
   const dbTop=document.getElementById('db-top');
   if(dbTop)dbTop.innerHTML=topL.length?topL.map((p,i)=>`<div style="display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid var(--bd);font-size:12px"><span style="width:19px;height:19px;border-radius:50%;background:${i<3?'var(--gd)':'var(--bg)'};color:${i<3?'#fff':'var(--t2)'};font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">${i+1}</span><div style="flex:1"><div style="font-weight:700">${p.name}</div><div style="font-size:10px;color:var(--t3)">${p.team} · ${p.g} part.</div></div><b style="color:var(--nv)">${p.pts}</b><span style="font-size:10px;color:var(--t3)">pts</span></div>`).join(''):'<div class="empty">Cap dada</div>';
@@ -12692,7 +12692,10 @@ function _leagueKey(comp) {
 }
 
 const _playedGame = p => _minNum(p.min) > 0 || (Number(p.pts) || 0) > 0 ||
-  ((p.t2Att || 0) + (p.t3Att || 0) + (p.tlAtt || 0)) > 0 || (Number(p.fc) || 0) > 0;
+  ((p.t2Att || 0) + (p.t3Att || 0) + (p.tlAtt || 0)) > 0 || (Number(p.fc) || 0) > 0 ||
+  ['reb', 'ro', 'rd', 'ast', 'stl', 'blk', 'to', 'fr'].some(k => (Number(p[k]) || 0) > 0);
+// partido jugado (1) o solo convocado (0): las medias se dividen por partidos jugados
+const _pj = p => (_playedGame(p) ? 1 : 0);
 
 // Puntos de titulares / suplentes de un equipo en un partido (null si no hay 5 titulares claros)
 function _starterSplit(m, side) {
@@ -13005,7 +13008,7 @@ function renderScouting() {
       const N = v => Number(v) || 0;
       rp.pts += N(p.pts); rp.t2m += N(p.t2Made); rp.t2a += N(p.t2Att); rp.t3m += N(p.t3Made); rp.t3a += N(p.t3Att);
       rp.tlm += N(p.tlMade); rp.tla += N(p.tlAtt); rp.fc += N(p.fc); rp.reb += N(p.reb); rp.ast += N(p.ast);
-      rp.pm += N(p.pm); rp.games++; rp.min += _minNum(p.min);
+      rp.pm += N(p.pm); rp.games += _pj(p); rp.min += _minNum(p.min);
       if (p.starter) rp.starts++;
     });
   });
@@ -13233,8 +13236,8 @@ function renderScouting() {
           const tlp = p.tla ? Math.round(p.tlm/p.tla*100) : 0;
           html += `<tr style="cursor:pointer;border-bottom:1px solid var(--bd)" onclick="window.toggleScoutPl(${idx}, '${_esc(p.name)}')">
               <td style="font-weight:800;text-align:left;color:var(--ac)">#${p.dorsal} ${_esc(p.name)} <span style="color:var(--ac);font-size:10px">▾ MAPAS</span></td>
-              <td style="text-align:center">${p.games}</td><td style="text-align:center">${Math.round(p.min/p.games)||0}</td><td style="text-align:center"><b style="color:var(--nv);font-size:13px">${(p.pts/p.games).toFixed(1)}</b></td>
-              <td style="text-align:center">${t2p}%</td><td style="text-align:center">${t3p}%</td><td style="text-align:center">${tlp}%</td><td style="text-align:center">${(p.reb/p.games).toFixed(1)}</td><td style="text-align:center">${(p.ast/p.games).toFixed(1)}</td>
+              <td style="text-align:center">${p.games}</td><td style="text-align:center">${Math.round(p.min/(p.games||1))||0}</td><td style="text-align:center"><b style="color:var(--nv);font-size:13px">${(p.pts/(p.games||1)).toFixed(1)}</b></td>
+              <td style="text-align:center">${t2p}%</td><td style="text-align:center">${t3p}%</td><td style="text-align:center">${tlp}%</td><td style="text-align:center">${(p.reb/(p.games||1)).toFixed(1)}</td><td style="text-align:center">${(p.ast/(p.games||1)).toFixed(1)}</td>
           </tr>
           <tr id="sc-pl-row-${idx}" style="display:none;background:#f8fafc"><td colspan="9" style="padding:15px">
               <div class="g2">
@@ -15350,7 +15353,7 @@ function renderClub(){
             };
         }
         const a = pm[p.name];
-        a.g++; 
+        a.g += _pj(p); 
         
         a._secs += getRealMinSecs(o.m, p, o.side);
         
@@ -16794,7 +16797,7 @@ function renderCompare() {
               rp.t3m += pMatch.t3Made || 0; rp.t3a += pMatch.t3Att || 0;
               rp.tlm += pMatch.tlMade || 0; rp.tla += pMatch.tlAtt || 0;
               rp.fc += pMatch.fc || 0; rp.reb += pMatch.reb || 0; rp.ast += pMatch.ast || 0;
-              rp.pm += pMatch.pm || 0; rp.games++; rp.min += _minNum(pMatch.min);
+              rp.pm += pMatch.pm || 0; rp.games += _pj(pMatch); rp.min += _minNum(pMatch.min);
             };
             
             matchesToScan.forEach(m => {
@@ -16845,7 +16848,7 @@ function renderCompare() {
                 const rp = rivalPlayers[norm];
                 rp.pts += p.pts || 0; rp.t2m += p.t2Made || 0; rp.t2a += p.t2Att || 0; rp.t3m += p.t3Made || 0; rp.t3a += p.t3Att || 0;
                 rp.tlm += p.tlMade || 0; rp.tla += p.tlAtt || 0; rp.fc += p.fc || 0; rp.reb += p.reb || 0; rp.ast += p.ast || 0;
-                rp.pm += p.pm || 0; rp.games++; rp.min += _minNum(p.min);
+                rp.pm += p.pm || 0; rp.games += _pj(p); rp.min += _minNum(p.min);
             });
         });
 
@@ -16991,7 +16994,7 @@ function renderCompare() {
             if (!p || !p.name) return;
             const k = _muNN(p.name);
             if (!ourPl[k]) ourPl[k] = { name: p.name, dorsal: p.dorsal, min: 0, games: 0 };
-            ourPl[k].min += _minNum(p.min); ourPl[k].games++;
+            ourPl[k].min += _minNum(p.min); ourPl[k].games += _pj(p);
             if (p.dorsal) ourPl[k].dorsal = p.dorsal;
         });
     });
@@ -19881,7 +19884,7 @@ const _qtrZ = () => [0, 0, 0, 0, 0];
 function _qtrData(list) {
   const P = {}, T = { g: 0, gD: 0, gM: 0, gq: _qtrZ(), pf: _qtrZ(), pa: _qtrZ(), x: {}, stp: _qtrZ(), bnp: _qtrZ(), five: {}, firstSub: [], ot: false };
   Object.keys(_QTR_M).concat('blk').forEach(k => { T.x[k] = _qtrZ(); });
-  const pl = (n, d) => { const o = P[n] || (P[n] = { name: n, dorsal: '', g: 0, gM: 0, gD: 0, starts: 0, q: {}, sh: [0, 0, 0] }); if (d && !o.dorsal) o.dorsal = d; return o; };
+  const pl = (n, d) => { const o = P[n] || (P[n] = { name: n, dorsal: '', g: 0, gM: 0, gD: 0, starts: 0, q: {}, sh: [0, 0, 0], u: [0, 0, 0, 0] }); if (d && !o.dorsal) o.dorsal = d; return o; };
   const add = (o, k, qi, v) => { (o.q[k] = o.q[k] || _qtrZ())[qi] += v; };
   list.forEach(({ m, side }) => {
     if (!m || !side) return;
@@ -19889,8 +19892,11 @@ function _qtrData(list) {
     const evs = m.events || [], det = evs.some(e => e.team === side && _QTR_DET.has(e.type));
     T.g++; if (det) T.gD++;
     const played = new Set();
+    // USG: solo partidos con los tiros intentados apuntados (sin ellos las posesiones salen casi a 0)
+    const tu = _teamUsage(m, side), tFga = roster.reduce((a, p) => a + (Number(p.t2Att) || 0) + (Number(p.t3Att) || 0), 0), uOk = tu.poss > 0 && tFga >= (Number(side === 'home' ? m.scoreHome : m.scoreAway) || 0) * 0.6;
     roster.forEach(p => { if (p && p.name && _playedGame(p)) { const o = pl(p.name, p.dorsal); o.g++; if (det) o.gD++; played.add(p.name);
-      o.sh[0] += 2 * (Number(p.t2Made) || 0); o.sh[1] += 3 * (Number(p.t3Made) || 0); o.sh[2] += Number(p.tlMade) || 0; } });   // de dónde salen sus puntos: T2 · T3 · TL
+      o.sh[0] += 2 * (Number(p.t2Made) || 0); o.sh[1] += 3 * (Number(p.t3Made) || 0); o.sh[2] += Number(p.tlMade) || 0;
+      const mn = _minNum(p.min); if (uOk) { o.u[0] += (Number(p.t2Att) || 0) + (Number(p.t3Att) || 0) + 0.44 * (Number(p.tlAtt) || 0) + (Number(p.to) || 0); o.u[1] += tu.poss; o.u[2] += mn; o.u[3] += tu.min; } } });   // de dónde salen sus puntos: T2 · T3 · TL
     // marcador por cuarto (oficial si lo hay)
     let qs = null; try { qs = _matchQuarters(m); } catch (e) { }
     (qs || []).forEach(q => { const i = _qtrIdx(q.p); if (i === 4) T.ot = true; T.gq[i]++; T.pf[i] += side === 'home' ? q.h : q.a; T.pa[i] += side === 'home' ? q.a : q.h; });
@@ -19935,17 +19941,23 @@ function _qtrPlayers(D, k) {
 const _qtrF = v => v.toFixed(1).replace('.', ',');
 const _qtrNm = o => `<span class="qt-d">${_esc(o.dorsal || '')}</span>${_esc(_clShort(o.name))}`;
 
+// USG en pista (el mismo cálculo que la tabla de Avanzadas) y total (sin ajustar por minutos)
+function _qtrUsg(o) {
+  const [u, tp, mn, tm] = o.u || [0, 0, 0, 0], on = mn > 0 && tp > 0 && tm > 0 ? Math.min(100, 100 * u * (tm / 5) / (mn * tp)) : null, all = tp > 0 ? 100 * u / tp : null;
+  const c = v => (v == null ? '<span style="color:#cbd5e1">—</span>' : Math.round(v) + '%');
+  return `<td class="qt-us"><b>${c(on)}</b></td><td class="qt-us">${c(all)}</td>`;
+}
 function _qtrPlayerTable(D, k) {
   const R = _qtrPlayers(D, k), ot = D.T.ot && R.some(r => r.v[4] > 0), nQ = ot ? 5 : 4, L = ['Q1', 'Q2', 'Q3', 'Q4', 'PR'].slice(0, nQ);
   if (!R.length) return `<div class="empty" style="font-size:11px">${_QTR_DETK.has(k) || k === 'fc' ? 'Hace falta algún partido apuntado en directo.' : k === 'min' ? 'Faltan los cambios (entradas y salidas) en el jugada a jugada.' : 'Sin jugada a jugada en estos partidos.'}</div>`;
   const SH = ['T2', 'T3', 'TL'], SC = ['#2563eb', '#db2777', '#d97706'];
-  return `<div class="qt-tw"><table class="qt-t"><thead><tr><th class="l">Jugador</th>${L.map(q => `<th>${q}</th>`).join('')}<th>Total</th><th class="qt-bh" title="De dónde salen sus puntos: tiros de 2, triples y tiros libres">Reparto T2·T3·TL</th></tr></thead><tbody>${R.map(r => {
+  return `<div class="qt-tw"><table class="qt-t"><thead><tr><th class="l">Jugador</th>${L.map(q => `<th>${q}</th>`).join('')}<th>Total</th><th class="qt-bh" title="De dónde salen sus puntos: tiros de 2, triples y tiros libres">Reparto T2·T3·TL</th><th class="qt-us" title="De las jugadas del equipo mientras él está en pista, las que acaba él (tiros, tiros libres y pérdidas apuntadas)">USG<br>en pista</th><th class="qt-us" title="De todas las jugadas del equipo en los partidos que juega, las que acaba él, cuente o no los minutos en el banquillo">USG<br>total</th></tr></thead><tbody>${R.map(r => {
     const mx = Math.max(...r.v.slice(0, nQ)), sh = r.o.sh || [0, 0, 0], sum = sh[0] + sh[1] + sh[2];
     return `<tr><td class="l">${_qtrNm(r.o)}<small>${r.n} PJ${r.o.starts ? ` · ${r.o.starts} tit.` : ''}</small></td>${r.v.slice(0, nQ).map(x => {
       const a = mx ? x / mx : 0; return `<td style="background:rgba(37,99,235,${(0.05 + a * 0.38).toFixed(2)})"${x === mx && x > 0 ? ' class="mx"' : ''}>${x >= 0.05 ? _qtrF(x) : '·'}</td>`; }).join('')}
-      <td class="qt-tot">${_qtrF(r.tot)}</td><td class="qt-bar">${sum ? `<span title="${SH.map((l, i) => l + ': ' + Math.round(sh[i] / sum * 100) + '%').join(' · ')}">${sh.map((x, i) => x > 0 ? `<i style="width:${(x / sum * 100).toFixed(1)}%;background:${SC[i]}"></i>` : '').join('')}</span><small class="qt-shn">${sh.map((x, i) => `<b style="color:${SC[i]}">${Math.round(x / sum * 100)}</b>`).join('')}</small>` : '<span style="color:#cbd5e1">—</span>'}</td></tr>`;
+      <td class="qt-tot">${_qtrF(r.tot)}</td><td class="qt-bar">${sum ? `<span title="${SH.map((l, i) => l + ': ' + Math.round(sh[i] / sum * 100) + '%').join(' · ')}">${sh.map((x, i) => x > 0 ? `<i style="width:${(x / sum * 100).toFixed(1)}%;background:${SC[i]}"></i>` : '').join('')}</span><small class="qt-shn">${sh.map((x, i) => `<b style="color:${SC[i]}">${Math.round(x / sum * 100)}</b>`).join('')}</small>` : '<span style="color:#cbd5e1">—</span>'}</td>${_qtrUsg(r.o)}</tr>`;
   }).join('')}</tbody></table></div>
-  <div class="qt-leg"><span class="qt-legn">Reparto: % de sus puntos de</span>${SH.map((q, i) => `<span><i style="background:${SC[i]}"></i>${q}</span>`).join('')}<span class="qt-legn">Media por partido jugado${k === 'min' ? ' (partidos con cambios apuntados)' : _QTR_DETK.has(k) || k === 'fc' ? ' (partidos del directo)' : ''} · más oscuro = su cuarto más fuerte</span></div>`;
+  <div class="qt-leg"><span class="qt-legn">Reparto: % de sus puntos de</span>${SH.map((q, i) => `<span><i style="background:${SC[i]}"></i>${q}</span>`).join('')}<span class="qt-legn">Media por partido jugado${k === 'min' ? ' (partidos con cambios apuntados)' : _QTR_DETK.has(k) || k === 'fc' ? ' (partidos del directo)' : ''} · más oscuro = su cuarto más fuerte</span><span class="qt-legn">USG: % de las jugadas del equipo que acaba él. En pista = solo mientras juega (20% es lo normal) · total = de todo el partido, también con él en el banquillo</span></div>`;
 }
 
 // lo que más destaca de la tabla (2–4 frases)
@@ -20004,7 +20016,7 @@ const _QTR_CSS = `<style>
 .qt-t td{padding:6px;text-align:center;border-bottom:1px solid #f1f5f9;color:#334155;white-space:nowrap}.qt-t tr:last-child td{border-bottom:0}
 .qt-t .l{text-align:left}.qt-t td.l{font-weight:800;color:var(--nv)}.qt-t td.l small{display:block;font-weight:500;color:var(--t3);font-size:9.5px}
 .qt-t td.mx{font-weight:900;color:#1e3a8a}.qt-t .qt-tot{font-weight:900;color:var(--nv)}.qt-d{display:inline-block;min-width:20px;margin-right:5px;padding:1px 4px;border-radius:5px;background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;text-align:center}
-.qt-bar span{display:flex;width:96px;height:8px;margin:0 auto;border-radius:4px;overflow:hidden;background:#f1f5f9}.qt-bar i{display:block;height:8px}.qt-bh{min-width:90px}.qt-shn{display:grid;grid-template-columns:repeat(3,1fr);width:96px;margin:3px auto 0;font-size:9.5px;font-variant-numeric:tabular-nums;text-align:center}.qt-shn b{font-weight:800}
+.qt-bar span{display:flex;width:96px;height:8px;margin:0 auto;border-radius:4px;overflow:hidden;background:#f1f5f9}.qt-bar i{display:block;height:8px}.qt-bh{min-width:90px}.qt-t th.qt-us{line-height:1.25}.qt-t td.qt-us b{color:#b45309;font-weight:900}.qt-shn{display:grid;grid-template-columns:repeat(3,1fr);width:96px;margin:3px auto 0;font-size:9.5px;font-variant-numeric:tabular-nums;text-align:center}.qt-shn b{font-weight:800}
 .qt-leg{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:6px;font-size:10px;color:var(--t3)}.qt-leg span{display:inline-flex;align-items:center;gap:4px}.qt-leg i{width:9px;height:9px;border-radius:2px;display:inline-block}.qt-legn{flex-basis:100%}
 .qt-team td.qt-g{background:#dcfce7;color:#15803d;font-weight:900}.qt-team td.qt-b{background:#fee2e2;color:#b91c1c;font-weight:900}
 .qt-txt p{font-size:12px;color:var(--nv);line-height:1.45;margin:0 0 6px}.qt-chip{display:inline-block;padding:1px 7px;border-radius:999px;background:#eff6ff;color:#1e3a8a;font-size:11px;margin:0 2px 2px 0}
@@ -24784,7 +24796,7 @@ function _advancedPlayer(name, targetTeam, matches){
         const hp = m.homePlayers ? m.homePlayers : [];
         const x = hp.find(pl => pl.name === name);
         if(x){
-            p.g++; 
+            p.g += _pj(x); 
             p.pts += (x.pts ? x.pts : 0); 
             p.t2m += (x.t2Made ? x.t2Made : 0); 
             p.t2a += (x.t2Att ? x.t2Att : 0); 
@@ -24804,7 +24816,7 @@ function _advancedPlayer(name, targetTeam, matches){
             p._secs += getRealMinSecs(m, x, 'home');
             
             const tu = _teamUsage(m, 'home');
-            tmPoss += tu.poss; tmMin += tu.min;
+            if (_pj(x)) { tmPoss += tu.poss; tmMin += tu.min; }
             played = true;
         }
     }
@@ -24812,7 +24824,7 @@ function _advancedPlayer(name, targetTeam, matches){
         const ap = m.awayPlayers ? m.awayPlayers : [];
         const x = ap.find(pl => pl.name === name);
         if(x){
-            p.g++; 
+            p.g += _pj(x); 
             p.pts += (x.pts ? x.pts : 0); 
             p.t2m += (x.t2Made ? x.t2Made : 0); 
             p.t2a += (x.t2Att ? x.t2Att : 0); 
@@ -24832,7 +24844,7 @@ function _advancedPlayer(name, targetTeam, matches){
             p._secs += getRealMinSecs(m, x, 'away');
             
             const tu = _teamUsage(m, 'away');
-            tmPoss += tu.poss; tmMin += tu.min;
+            if (_pj(x)) { tmPoss += tu.poss; tmMin += tu.min; }
         }
     }
   });
@@ -25122,7 +25134,7 @@ function renderLeaders(){
       const key=String(p.name||'').trim().toLowerCase();
       if(!key)return;
       if(!totals.has(key))totals.set(key,{name:p.name,dorsal:p.dorsal,teams:new Set(),g:0,min:0,pts:0,reb:0,ast:0,t2m:0,t2a:0,t3m:0,t3a:0,tlm:0,tla:0,pm:0,blk:0,stl:0,to:0,fc:0,fr:0});
-      const t=totals.get(key);t.g++;t.min+=_minNum(p.min);t.pts+=Number(p.pts)||0;t.reb+=Number(p.reb)||0;t.ast+=Number(p.ast)||0;
+      const t=totals.get(key);t.g+=_pj(p);t.min+=_minNum(p.min);t.pts+=Number(p.pts)||0;t.reb+=Number(p.reb)||0;t.ast+=Number(p.ast)||0;
       if(p.team)t.teams.add(p.team);
       t.t2m+=Number(p.t2Made)||0;t.t2a+=Number(p.t2Att)||0;t.t3m+=Number(p.t3Made)||0;t.t3a+=Number(p.t3Att)||0;
       t.tlm+=Number(p.tlMade)||0;t.tla+=Number(p.tlAtt)||0;t.pm+=Number(p.pm)||0;t.blk+=Number(p.blk)||0;t.stl+=Number(p.stl)||0;

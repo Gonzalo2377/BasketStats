@@ -31235,7 +31235,7 @@ if(!/bascat=/.test(location.hash))setTimeout(()=>{if(seekGen)return;let L=null;t
   // forma del rival esta temporada (sus partidos en la base)
   function rivalForm(S, rival, season) {
     const r = norm(rival), ms = S.matches.filter(m => m.season === season && (norm(m.homeTeam) === r || norm(m.awayTeam) === r)).sort((a, b) => dkey(b.date) - dkey(a.date));
-    let w = 0, l = 0; ms.forEach(m => { const h = norm(m.homeTeam) === r, a = h ? m.scoreHome : m.scoreAway, b = h ? m.scoreAway : m.scoreHome; if (a > b) w++; else if (a < b) l++; });
+    let w = 0, l = 0; ms.forEach(m => { const of = window.__baOfi && window.__baOfi(m), sH = of ? of.h : m.scoreHome, sA = of ? of.a : m.scoreAway, h = norm(m.homeTeam) === r, a = h ? sH : sA, b = h ? sA : sH; if (a > b) w++; else if (a < b) l++; });
     return { w, l, n: ms.length, last: ms[0] || null, r };
   }
   function rivalBoxes(S, rival, season, nm) {
@@ -32211,12 +32211,14 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   }
   // en el móvil abre el menú de compartir (WhatsApp directo); en el ordenador, o si se cancela/falla, copia el texto
   // clasificación del grupo con los resultados de la quiniela (actas, directo o puestos a mano): posición, escudo, nombre y récord
+  // ⚖️ decididos por la federación: solo para esta clasificación (los pronósticos se puntúan con lo que pasó en la pista)
+  const OFI_Q = { 'ARG-AEC': { h: 0, a: 20 } };
   function showStandings() {
     const T = {}; Object.keys(TEAMS).forEach(k => T[k] = { k, w: 0, l: 0, pf: 0, pc: 0 });
     let n = 0;
-    ALL.forEach(c => { const r = resultOf(c); if (!fin(r) || r.h == null || r.a == null || +r.h === +r.a) return; n++;
-      const h = T[c.h], a = T[c.a]; h.pf += +r.h; h.pc += +r.a; a.pf += +r.a; a.pc += +r.h; if (+r.h > +r.a) { h.w++; a.l++; } else { a.w++; h.l++; } });
-    const rows = Object.values(T).sort((x, y) => (y.w - x.w) || (x.l - y.l) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf) || SN(x.k).localeCompare(SN(y.k)));
+    ALL.forEach(c => { let r = resultOf(c); if (!fin(r) || r.h == null || r.a == null || +r.h === +r.a) return; n++;
+      const h = T[c.h], a = T[c.a], of = OFI_Q[c.h + '-' + c.a]; if (of) { r = of; (of.h > of.a ? a : h).np = 1; } h.pf += +r.h; h.pc += +r.a; a.pf += +r.a; a.pc += +r.h; if (+r.h > +r.a) { h.w++; a.l++; } else { a.w++; h.l++; } });
+    const pt = t => 2 * t.w + t.l - (t.np || 0), rows = Object.values(T).sort((x, y) => (pt(y) - pt(x)) || (y.w - x.w) || (x.l - y.l) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf) || SN(x.k).localeCompare(SN(y.k)));
     const ov = document.createElement('div'); ov.className = 'q-modal';
     ov.innerHTML = `<div class="q-mbox" role="dialog" aria-label="Clasificación"><header><b>🏆 Clasificación</b><button type="button" class="q-mx" aria-label="Cerrar">✕</button></header>
       <div class="q-stl">${rows.map((t, i) => `<div class="q-str${t.k === 'CLA' ? ' me' : ''}"><span class="p">${i + 1}</span>${crest(t.k)}<span class="nm">${esc(TEAMS[t.k][0])}</span><b>${t.w}-${t.l}</b></div>`).join('')}</div>
@@ -32433,6 +32435,12 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   if (window.__baLeaders) return; window.__baLeaders = true;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = v => +v || 0;
+  // ⚖️ partidos con resultado decidido por la federación: las estadísticas y el marcador de la pista se quedan como están,
+  // pero en la clasificación cuenta el resultado oficial (el que gana suma 2 puntos; el sancionado, 0 en vez de 1)
+  const OFI = { '8b810aad-716d-4a8e-8acb-d3293484e30c': { h: 0, a: 20 }, '17954237546340': { h: 0, a: 20 } };   // Argentona – AECAM, 22/11/2026 (en la pista, 85-84)
+  const ofi = m => OFI[m.fcbqUuid] || OFI[String(m.id)] || null;
+  window.__baOfi = ofi;
+  const ptsOf = t => t.v * 2 + t.d - (t.np || 0);   // 2 ganar · 1 perder · 0 sancionado
   const dmy = d => { const m = String(d || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; };
   const fr = m => (window.__baIsFriendly ? window.__baIsFriendly(m) : false);
   const ours = n => (window.__baIsOur ? window.__baIsOur(n) : /CLARET/i.test(n || ''));
@@ -32474,10 +32482,11 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     const get = n => T[n] || (T[n] = { name: n, g: 0, pts: 0, opp: 0, gp: 0, ga: 0, poss: 0, o: {}, a: {}, oa: {} });
     matches.forEach(m => {
       if (m.scoreHome == null || m.scoreAway == null) return;
-      const H = sideOf(m, true), A = sideOf(m, false);
+      const H = sideOf(m, true), A = sideOf(m, false), of = ofi(m);
       [[m.homeTeam, H, A], [m.awayTeam, A, H]].forEach(([n, me, op]) => {
         if (!n) return; const t = get(n); t.g++; t.pts += me.pts; t.opp += op.pts;
-        if (me.pts > op.pts) t.w = (t.w || 0) + 1; else if (me.pts < op.pts) t.l = (t.l || 0) + 1;
+        const rf = of ? (me === H ? of.h - of.a : of.a - of.h) : me.pts - op.pts;
+        if (rf > 0) t.w = (t.w || 0) + 1; else if (rf < 0) { t.l = (t.l || 0) + 1; if (of) t.np = (t.np || 0) + 1; }
         if (me.pl) { t.gp++; KEYS.forEach(k => t.o[k] = (t.o[k] || 0) + me[k]); }
         if (me.att && op.att) {   // estadísticas avanzadas: solo partidos con intentos de los dos equipos
           t.ga++; t.ptsA = (t.ptsA || 0) + me.pts; t.oppA = (t.oppA || 0) + op.pts;
@@ -32621,7 +32630,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   // ── Próximo rival: liga del rival (la más repetida en sus partidos oficiales), clasificación y comparativa ──
   const code = n => (window.__baTeamCode ? window.__baTeamCode(n) : null);
   const sameTeam = (a, b) => a === b || (!!code(a) && code(a) === code(b));
-  const standOrder = (x, y) => ((y.w || 0) - (x.w || 0)) || ((x.l || 0) - (y.l || 0)) || ((y.pts - y.opp) - (x.pts - x.opp)) || (y.pts - x.pts);
+  const standOrder = (x, y) => ((2 * (y.w || 0) + (y.l || 0) - (y.np || 0)) - (2 * (x.w || 0) + (x.l || 0) - (x.np || 0))) || ((y.w || 0) - (x.w || 0)) || ((x.l || 0) - (y.l || 0)) || ((y.pts - y.opp) - (x.pts - x.opp)) || (y.pts - x.pts);
   function leagueCtx(rivMatches) {
     const cnt = {};
     (rivMatches || []).filter(m => !fr(m) && m.competition).forEach(m => { const k = [m.competition, m.group == null ? '' : m.group, seasonOf(m)].join('§'); cnt[k] = (cnt[k] || 0) + 1; });
@@ -32963,7 +32972,7 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
   // Se abre en una ventana y se anima: las líneas avanzan jornada a jornada (W/L en cada punto) y el balance se actualiza.
   const BUMP = {}; let bumpN = 0;
   const BUMP_COL = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#65a30d', '#7c3aed', '#ca8a04', '#0d9488', '#e11d48', '#4f46e5', '#57534e'];
-  const rankOf = rs => rs.slice().sort((x, y) => (y.v - x.v) || (x.d - y.d) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf) || x.name.localeCompare(y.name));
+  const rankOf = rs => rs.slice().sort((x, y) => (ptsOf(y) - ptsOf(x)) || (y.v - x.v) || (x.d - y.d) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf) || x.name.localeCompare(y.name));
   // jornadas del calendario de la quiniela (solo nuestro grupo): { byJ, last } o null
   function bumpCal(matches, names) {
     const CAL = window.__baQuiniCal; if (!CAL || !window.__baTeamCode) return null;
@@ -32997,7 +33006,8 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     const cols = [];
     for (let j = 1; j <= last; j++) {
       const res = {};
-      (byJ[j] || []).forEach(m => { const h = S[m.homeTeam], a = S[m.awayTeam], sh = num(m.scoreHome), sa = num(m.scoreAway); if (!h || !a) return;
+      (byJ[j] || []).forEach(m => { const h = S[m.homeTeam], a = S[m.awayTeam], of = ofi(m), sh = of ? of.h : num(m.scoreHome), sa = of ? of.a : num(m.scoreAway); if (!h || !a) return;
+        if (of) (sh > sa ? a : h).np = ((sh > sa ? a : h).np || 0) + 1;
         h.pf += sh; h.pc += sa; a.pf += sa; a.pc += sh; if (sh > sa) { h.v++; a.d++; } else if (sa > sh) { a.v++; h.d++; }
         res[m.homeTeam] = { r: sh > sa ? 'W' : sa > sh ? 'L' : 'E', t: `${sh}-${sa} vs ${m.awayTeam}` };
         res[m.awayTeam] = { r: sa > sh ? 'W' : sh > sa ? 'L' : 'E', t: `${sa}-${sh} en ${m.homeTeam}` }; });
@@ -33100,13 +33110,14 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
     const T = {};
     const get = n => T[n] || (T[n] = { name: n, pj: 0, v: 0, d: 0, pf: 0, pc: 0, hv: 0, hd: 0, av: 0, ad: 0, res: [] });
     matches.slice().sort((a, b) => dmy(a.date) - dmy(b.date)).forEach(m => {
-      const h = get(m.homeTeam), a = get(m.awayTeam), sh = num(m.scoreHome), sa = num(m.scoreAway);
+      const h = get(m.homeTeam), a = get(m.awayTeam), of = ofi(m), sh = of ? of.h : num(m.scoreHome), sa = of ? of.a : num(m.scoreAway), nt = of ? ' · resultado oficial, en la pista ' + num(m.scoreHome) + '-' + num(m.scoreAway) : '';
+      if (of) { const z = sh > sa ? a : h; z.np = (z.np || 0) + 1; }
       h.pj++; a.pj++; h.pf += sh; h.pc += sa; a.pf += sa; a.pc += sh;
       if (sh > sa) { h.v++; h.hv++; a.d++; a.ad++; } else if (sa > sh) { a.v++; a.av++; h.d++; h.hd++; }
-      h.res.push({ w: sh > sa, txt: `${sh}-${sa} vs ${m.awayTeam} (${m.date || ''})` });
-      a.res.push({ w: sa > sh, txt: `${sa}-${sh} en ${m.homeTeam} (${m.date || ''})` });
+      h.res.push({ w: sh > sa, txt: `${sh}-${sa} vs ${m.awayTeam} (${m.date || ''})${nt}` });
+      a.res.push({ w: sa > sh, txt: `${sa}-${sh} en ${m.homeTeam} (${m.date || ''})${nt}` });
     });
-    const teams = Object.values(T).sort((x, y) => (y.v - x.v) || (x.d - y.d) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf));
+    const teams = Object.values(T).sort((x, y) => (ptsOf(y) - ptsOf(x)) || (y.v - x.v) || (x.d - y.d) || ((y.pf - y.pc) - (x.pf - x.pc)) || (y.pf - x.pf));
     // Dureza de lo que queda de la 1ª vuelta: en la 1ª vuelta cada equipo juega una vez contra todos los del grupo.
     // Rivales que aún no se ha encontrado → media de su coeficiente de victorias (0.xxx = ganados / jugados; sin partidos = 0.500).
     const met = {}; Object.keys(T).forEach(n => met[n] = new Set()); matches.forEach(m => { met[m.homeTeam].add(m.awayTeam); met[m.awayTeam].add(m.homeTeam); });
@@ -33122,15 +33133,15 @@ window.__baCrests = {"AEC": "data:image/webp;base64,UklGRhoVAABXRUJQVlA4IA4VAABw
       return `<tr class="${i < 3 ? 'bs-zone' : ''}${ours(t.name) ? ' me' : ''}">
         <td class="pos">${i + 1}</td>
         <td class="tm"><span class="tmw">${crest(t.name)}<span class="nm">${esc(t.name)}</span></span></td>
-        <td>${t.pj}</td><td class="b">${t.v}</td><td class="mu">${t.d}</td><td class="b">${wp}%</td>
+        <td class="b"${t.np ? ' title="Incluye un partido perdido por decisión de la federación, que suma 0 puntos" style="cursor:help"' : ''}>${ptsOf(t)}${t.np ? '*' : ''}</td><td>${t.pj}</td><td class="b">${t.v}</td><td class="mu">${t.d}</td><td class="b">${wp}%</td>
         <td>${t.pf}</td><td>${t.pc}</td><td class="df ${df > 0 ? 'p' : df < 0 ? 'n' : ''}">${df > 0 ? '+' : ''}${df}</td>
         <td>${t.hv}-${t.hd}</td><td>${t.av}-${t.ad}</td>
         <td class="rk">${t.res.slice(-5).map(r => `<i class="${r.w ? 'w' : 'l'}" title="${r.w ? 'Victoria' : 'Derrota'} ${esc(r.txt)}"></i>`).join('')}</td>${calTd(t)}</tr>`;
     }).join('');
     const bd = bumpData(matches, Object.keys(T)), bk = bd ? 'b' + (++bumpN) : ''; if (bd) BUMP[bk] = bd;
     return `<div class="bs-wrap"><div class="bs-ttl">${esc(liga)} · Grupo ${esc(g)} <span>· ${matches.length} partido${matches.length !== 1 ? 's' : ''}</span>${bd ? `<button type="button" class="bs-bump-btn" data-k="${bk}" data-t="${esc(liga)} · Grupo ${esc(g)}" onclick="__baBump(this)" title="Ver cómo ha ido cambiando la clasificación jornada a jornada">📈 Por jornada</button>` : ''}</div>
-      <div class="bs-scroll"><table class="bs-tbl"><thead><tr><th><span class="l">Posición</span><span class="s">#</span></th><th class="tm">Equipo</th><th><span class="l">Jugados</span><span class="s">PJ</span></th><th><span class="l">Ganados</span><span class="s">G</span></th><th><span class="l">Perdidos</span><span class="s">P</span></th><th>% Vict.</th><th>P. Favor</th><th>P. Contra</th><th>+/-</th><th>Local</th><th>Visitante</th><th>Racha</th><th title="Media del coeficiente de victorias (0.xxx = ganados / jugados) de los rivales que le quedan por jugar en la 1ª vuelta (pasa el ratón para ver cuáles)">Resta 1ª vuelta</th></tr></thead>
-      <tbody>${rows}</tbody></table></div></div>`;
+      <div class="bs-scroll"><table class="bs-tbl"><thead><tr><th><span class="l">Posición</span><span class="s">#</span></th><th class="tm">Equipo</th><th title="2 por victoria, 1 por derrota, 0 si pierde por decisión de la federación"><span class="l">Puntos</span><span class="s">Pts</span></th><th><span class="l">Jugados</span><span class="s">PJ</span></th><th><span class="l">Ganados</span><span class="s">G</span></th><th><span class="l">Perdidos</span><span class="s">P</span></th><th>% Vict.</th><th>P. Favor</th><th>P. Contra</th><th>+/-</th><th>Local</th><th>Visitante</th><th>Racha</th><th title="Media del coeficiente de victorias (0.xxx = ganados / jugados) de los rivales que le quedan por jugar en la 1ª vuelta (pasa el ratón para ver cuáles)">Resta 1ª vuelta</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>${matches.filter(ofi).map(m => `<p style="margin:8px 12px;font-size:12px;color:#6b7280">* ${esc(m.homeTeam)} – ${esc(m.awayTeam)} (${esc(m.date || '')}): cuenta el resultado oficial, ${ofi(m).h}-${ofi(m).a}. En la pista acabó ${num(m.scoreHome)}-${num(m.scoreAway)} y las estadísticas son las de ese partido.</p>`).join('')}</div>`;
   };
 })();
 
